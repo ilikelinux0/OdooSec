@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="fail2ban_config_wizard_view_form" model="ir.ui.view">
+        <field name="name">fail2ban.config.wizard.view.form</field>
+        <field name="model">fail2ban.config.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Configure Fail2ban">
+                <p class="text-muted">
+                    Odoo sends these answers to the server's Fail2ban helper, which writes
+                    the jail configuration, tests it and reloads Fail2ban. If the test fails,
+                    the previous configuration is restored.
+                </p>
+                <group>
+                    <group string="What to protect">
+                        <field name="protect_odoo"/>
+                        <field name="protect_ssh"/>
+                    </group>
+                    <group string="When to ban">
+                        <field name="max_retry"/>
+                        <field name="find_time_minutes"/>
+                        <field name="ban_time_minutes"/>
+                        <field name="incremental_bans"/>
+                    </group>
+                </group>
+                <group>
+                    <field name="ignore_ips" placeholder="127.0.0.1/8, ::1, 10.0.0.0/8"/>
+                </group>
+                <div invisible="not output">
+                    <h5>Result</h5>
+                    <div class="bg-light border p-2 small font-monospace">
+                        <field name="output" nolabel="1"/>
+                    </div>
+                </div>
+                <footer>
+                    <button name="action_apply" type="object" string="Apply to server" class="btn-primary"
+                            confirm="This rewrites the Fail2ban jail configuration on the server and reloads Fail2ban. Continue?"/>
+                    <button name="action_preview" type="object" string="Preview configuration" class="btn-secondary"/>
+                    <button name="action_check_status" type="object" string="Check Fail2ban status" class="btn-secondary"/>
+                    <button string="Close" special="cancel" class="btn-link"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_fail2ban_config_wizard" model="ir.actions.act_window">
+        <field name="name">Configure Fail2ban</field>
+        <field name="res_model">fail2ban.config.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="ir_cron_soc_correlate" model="ir.cron">
+        <field name="name">SOC: correlate events</field>
+        <field name="model_id" ref="model_soc_alert"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_correlate()</field>
+        <field name="interval_number">5</field>
+        <field name="interval_type">minutes</field>
+        <!-- Odoo 17 only: remove numbercall and doall on Odoo 18+. -->
+        <field name="numbercall">-1</field>
+        <field name="doall" eval="False"/>
+        <field name="active" eval="True"/>
+    </record>
+</odoo>

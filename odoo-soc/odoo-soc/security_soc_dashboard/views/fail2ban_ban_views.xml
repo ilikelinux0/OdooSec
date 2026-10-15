@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="fail2ban_ban_view_tree_soc" model="ir.ui.view">
+        <field name="name">fail2ban.ban.view.tree.soc</field>
+        <field name="model">fail2ban.ban</field>
+        <field name="inherit_id" ref="fail2ban_logger.fail2ban_ban_view_tree"/>
+        <field name="arch" type="xml">
+            <field name="failure_count" position="after">
+                <field name="targeted_logins" optional="show"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="fail2ban_ban_view_form_soc" model="ir.ui.view">
+        <field name="name">fail2ban.ban.view.form.soc</field>
+        <field name="model">fail2ban.ban</field>
+        <field name="inherit_id" ref="fail2ban_logger.fail2ban_ban_view_form"/>
+        <field name="arch" type="xml">
+            <group name="ban_stats" position="inside">
+                <field name="targeted_logins"/>
+            </group>
+        </field>
+    </record>
+
+    <record id="fail2ban_ban_view_search_soc" model="ir.ui.view">
+        <field name="name">fail2ban.ban.view.search.soc</field>
+        <field name="model">fail2ban.ban</field>
+        <field name="inherit_id" ref="fail2ban_logger.fail2ban_ban_view_search"/>
+        <field name="arch" type="xml">
+            <field name="jail" position="after">
+                <field name="targeted_logins" string="Account tried"/>
+            </field>
+        </field>
+    </record>
+</odoo>

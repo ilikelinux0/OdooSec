@@ -1,0 +1,15 @@
+# /etc/sudoers.d/odoo-f2b-helper
+#
+# Check and install with:
+#   sudo visudo -cf ./odoo-f2b-helper.sudoers
+#   sudo install -o root -g root -m 0440 ./odoo-f2b-helper.sudoers /etc/sudoers.d/odoo-f2b-helper
+#
+# One rule, one root-owned program that validates its own arguments.
+#
+# Deliberately NO rule for fail2ban-client itself. fail2ban-client can redefine
+# the shell commands Fail2ban runs as root ("set <jail> action <act> actionban
+# <cmd>"), and in sudoers a '*' in the arguments also matches spaces, so a rule
+# like "fail2ban-client set * unbanip *" allows far more than it looks like.
+
+Defaults!/usr/local/bin/odoo-f2b-helper !requiretty
+odoo ALL=(root) NOPASSWD: /usr/local/bin/odoo-f2b-helper

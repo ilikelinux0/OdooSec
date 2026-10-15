@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Keep the interval well below Fail2ban's dbpurgeage (default 1 day). -->
+    <record id="ir_cron_fail2ban_import" model="ir.cron">
+        <field name="name">Fail2ban: import new bans</field>
+        <field name="model_id" ref="model_fail2ban_ban"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_sync()</field>
+        <field name="interval_number">2</field>
+        <field name="interval_type">minutes</field>
+        <!-- Odoo 17 only: remove numbercall and doall on Odoo 18+. -->
+        <field name="numbercall">-1</field>
+        <field name="doall" eval="False"/>
+        <field name="active" eval="True"/>
+    </record>
+</odoo>

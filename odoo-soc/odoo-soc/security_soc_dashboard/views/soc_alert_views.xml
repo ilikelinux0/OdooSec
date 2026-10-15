@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="soc_alert_view_tree" model="ir.ui.view">
+        <field name="name">soc.alert.view.tree</field>
+        <field name="model">soc.alert</field>
+        <field name="arch" type="xml">
+            <tree string="Alerts" create="false" delete="false"
+                  decoration-danger="severity == 'critical'" decoration-warning="severity == 'high'"
+                  decoration-muted="state == 'closed'">
+                <header>
+                    <button name="action_acknowledge" type="object" string="Acknowledge"/>
+                    <button name="action_close" type="object" string="Close"/>
+                </header>
+                <field name="event_time"/>
+                <field name="severity" widget="badge"
+                       decoration-danger="severity == 'critical'" decoration-warning="severity == 'high'"
+                       decoration-info="severity in ('low', 'medium')"/>
+                <field name="name"/>
+                <field name="rule" optional="hide"/>
+                <field name="user_id"/>
+                <field name="ip"/>
+                <field name="state" widget="badge" decoration-success="state == 'closed'"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="soc_alert_view_form" model="ir.ui.view">
+        <field name="name">soc.alert.view.form</field>
+        <field name="model">soc.alert</field>
+        <field name="arch" type="xml">
+            <form string="Alert" create="false" delete="false">
+                <header>
+                    <button name="action_acknowledge" type="object" string="Acknowledge" class="btn-primary"
+                            invisible="state != 'new'"/>
+                    <button name="action_close" type="object" string="Close" invisible="state == 'closed'"/>
+                    <button name="action_reopen" type="object" string="Reopen" invisible="state != 'closed'"/>
+                    <button name="action_block_ip" type="object" string="Block address"
+                            invisible="not ip" groups="fail2ban_logger.group_fail2ban_manager"
+                            confirm="Ban this address in Fail2ban now?"/>
+                    <button name="action_view_user_activity" type="object" string="Show user's activity"
+                            invisible="not user_id"/>
+                    <field name="state" widget="statusbar" statusbar_visible="new,acknowledged,closed"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <field name="severity" widget="badge"
+                               decoration-danger="severity == 'critical'" decoration-warning="severity == 'high'"
+                               decoration-info="severity in ('low', 'medium')"/>
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="rule"/>
+                            <field name="event_time"/>
+                            <field name="user_id"/>
+                            <field name="ip"/>
+                        </group>
+                        <group>
+                            <field name="handled_by_id" invisible="not handled_by_id"/>
+                            <field name="handled_at" invisible="not handled_at"/>
+                        </group>
+                    </group>
+                    <field name="description" nolabel="1"/>
+                    <notebook>
+                        <page string="Audit log" name="audit" invisible="not audit_log_ids">
+                            <field name="audit_log_ids">
+                                <tree decoration-danger="method == 'unlink'">
+                                    <field name="create_date" string="When"/>
+                                    <field name="user_id"/>
+                                    <field name="method" string="Action"/>
+                                    <field name="model_id" string="Model"/>
+                                    <field name="name" string="Record"/>
+                                </tree>
+                            </field>
+                        </page>
+                        <page string="Bans" name="bans" invisible="not ban_ids">
+                            <field name="ban_ids">
+                                <tree>
+                                    <field name="banned_at"/>
+                                    <field name="ip"/>
+                                    <field name="jail"/>
+                                    <field name="failure_count"/>
+                                    <field name="targeted_logins"/>
+                                </tree>
+                            </field>
+                        </page>
+                        <page string="Logins" name="logins" invisible="not login_event_ids">
+                            <field name="login_event_ids">
+                                <tree>
+                                    <field name="event_time"/>
+                                    <field name="user_id"/>
+                                    <field name="ip"/>
+                                    <field name="user_agent"/>
+                                </tree>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="soc_alert_view_search" model="ir.ui.view">
+        <field name="name">soc.alert.view.search</field>
+        <field name="model">soc.alert</field>
+        <field name="arch" type="xml">
+            <search string="Alerts">
+                <field name="name"/>
+                <field name="user_id"/>
+                <field name="ip"/>
+                <filter name="open" string="Open" domain="[('state', '!=', 'closed')]"/>
+                <separator/>
+                <filter name="serious" string="High and critical" domain="[('severity', 'in', ('high', 'critical'))]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_rule" string="Rule" context="{'group_by': 'rule'}"/>
+                    <filter name="group_user" string="User" context="{'group_by': 'user_id'}"/>
+                    <filter name="group_severity" string="Severity" context="{'group_by': 'severity'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_soc_alert" model="ir.actions.act_window">
+        <field name="name">Alerts</field>
+        <field name="res_model">soc.alert</field>
+        <field name="view_mode">tree,form</field>
+        <field name="context">{'search_default_open': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No alerts</p>
+            <p>Alerts appear when a ban, a login and sensitive changes line up.</p>
+        </field>
+    </record>
+</odoo>

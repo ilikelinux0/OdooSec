@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_security_root" name="Security" sequence="95"
+              groups="group_fail2ban_viewer"/>
+
+    <menuitem id="menu_fail2ban" name="Fail2ban" parent="menu_security_root" sequence="20"/>
+    <menuitem id="menu_fail2ban_bans" name="Bans" parent="menu_fail2ban"
+              action="action_fail2ban_ban" sequence="10"/>
+    <menuitem id="menu_fail2ban_config" name="Configure jails" parent="menu_fail2ban"
+              action="action_fail2ban_config_wizard" sequence="30"
+              groups="group_fail2ban_manager"/>
+</odoo>

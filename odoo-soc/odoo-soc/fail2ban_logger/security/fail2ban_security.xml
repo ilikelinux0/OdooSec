@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="module_category_security_monitoring" model="ir.module.category">
+        <field name="name">Security Monitoring</field>
+        <field name="sequence">90</field>
+    </record>
+
+    <record id="group_fail2ban_viewer" model="res.groups">
+        <field name="name">Fail2ban: Viewer</field>
+        <field name="category_id" ref="module_category_security_monitoring"/>
+        <field name="comment">Can see imported bans.</field>
+    </record>
+
+    <record id="group_fail2ban_manager" model="res.groups">
+        <field name="name">Fail2ban: Manager</field>
+        <field name="category_id" ref="module_category_security_monitoring"/>
+        <field name="implied_ids" eval="[(4, ref('group_fail2ban_viewer'))]"/>
+        <field name="comment">Can ban, unban and change the Fail2ban jail configuration on the server.</field>
+        <field name="users" eval="[(4, ref('base.user_admin'))]"/>
+    </record>
+</odoo>
