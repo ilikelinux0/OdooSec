@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_soc_config_settings_form" model="ir.ui.view">
+        <field name="name">res.config.settings.soc.form</field>
+        <field name="model">res.config.settings</field>
+        <field name="mode">primary</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <form string="Security Operations Settings" class="oe_form_configuration">
+                <header>
+                    <button string="Save" type="object" name="execute" class="oe_highlight"/>
+                    <button string="Discard" type="object" name="cancel" special="cancel"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1>Security Operations Settings</h1>
+                    </div>
+                    <group>
+                        <group string="Network Access &amp; Alerts">
+                            <field name="soc_enforce_company_network"/>
+                            <field name="soc_company_networks" placeholder="e.g. 203.0.113.10, 192.168.1.0/24"/>
+                            <field name="soc_notification_cooldown_minutes"/>
+                            <field name="soc_block_jail"/>
+                        </group>
+                        <group string="Threat Correlation Rules">
+                            <field name="soc_ban_lookback_days"/>
+                            <field name="soc_new_ip_lookback_days"/>
+                            <field name="soc_followup_minutes"/>
+                            <field name="soc_mass_delete_threshold"/>
+                            <field name="soc_mass_delete_window_minutes"/>
+                        </group>
+                    </group>
+                    <group string="Monitored Models">
+                        <field name="soc_sensitive_models" placeholder="e.g. res.users, account.move"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_soc_config_settings" model="ir.actions.act_window">
+        <field name="name">Settings</field>
+        <field name="res_model">res.config.settings</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_soc_config_settings_form"/>
+        <field name="target">inline</field>
+    </record>
+</odoo>

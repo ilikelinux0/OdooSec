@@ -1,6 +1,0 @@
-id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
-access_soc_login_event_analyst,soc.login.event analyst,model_soc_login_event,group_soc_analyst,1,0,0,0
-access_soc_alert_analyst,soc.alert analyst,model_soc_alert,group_soc_analyst,1,1,0,0
-access_soc_dashboard_analyst,soc.dashboard analyst,model_soc_dashboard,group_soc_analyst,1,1,1,0
-access_auditlog_log_soc_analyst,auditlog.log soc analyst,auditlog.model_auditlog_log,group_soc_analyst,1,0,0,0
-access_auditlog_log_line_soc_analyst,auditlog.log.line soc analyst,auditlog.model_auditlog_log_line,group_soc_analyst,1,0,0,0

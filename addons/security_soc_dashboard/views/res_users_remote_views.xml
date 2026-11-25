@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_users_remote_access_tree" model="ir.ui.view">
+        <field name="name">res.users.remote.access.tree</field>
+        <field name="model">res.users</field>
+        <field name="mode">primary</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <tree string="Remote Access" editable="bottom" create="false" delete="false">
+                <field name="soc_can_edit_remote" column_invisible="True"/>
+                <field name="name" readonly="1"/>
+                <field name="login" readonly="1"/>
+                <field name="soc_remote_access_status" widget="badge"
+                       decoration-success="soc_remote_access_status == 'active'"
+                       decoration-danger="soc_remote_access_status == 'expired'"
+                       decoration-muted="soc_remote_access_status == 'off'"/>
+                <field name="soc_temp_remote_access" readonly="not soc_can_edit_remote"/>
+                <field name="soc_allowed_remote_ip" placeholder="e.g. 85.102.44.10" readonly="not soc_can_edit_remote"/>
+                <field name="soc_remote_access_until" readonly="not soc_can_edit_remote"/>
+                <button name="action_revoke_remote_access" type="object" string="Revoke"
+                        icon="fa-times" invisible="not soc_temp_remote_access"
+                        groups="security_soc_dashboard.group_soc_manager"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="action_soc_remote_access" model="ir.actions.act_window">
+        <field name="name">Remote Access</field>
+        <field name="res_model">res.users</field>
+        <field name="view_mode">tree</field>
+        <field name="view_id" ref="view_users_remote_access_tree"/>
+        <field name="domain">[('share', '=', False)]</field>
+        <field name="context">{'create': False, 'delete': False}</field>
+    </record>
+</odoo>

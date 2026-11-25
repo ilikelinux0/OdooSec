@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_soc_login_event_tree" model="ir.ui.view">
+        <field name="name">soc.login.event.tree</field>
+        <field name="model">soc.login.event</field>
+        <field name="arch" type="xml">
+            <tree string="Logins" create="false" edit="false" delete="false"
+                  action="action_open_remote_access" type="object">
+                <field name="event_time"/>
+                <field name="user_id"/>
+                <field name="login"/>
+                <field name="ip"/>
+                <field name="country"/>
+                <field name="status" widget="badge"
+                       decoration-success="status == 'allowed'"
+                       decoration-danger="status == 'blocked'"/>
+                <field name="reason"/>
+                <field name="ip_ban_count"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_soc_login_event_search" model="ir.ui.view">
+        <field name="name">soc.login.event.search</field>
+        <field name="model">soc.login.event</field>
+        <field name="arch" type="xml">
+            <search string="Search Logins">
+                <field name="login"/>
+                <field name="user_id"/>
+                <field name="ip"/>
+                <field name="country"/>
+                <filter string="Blocked" name="blocked" domain="[('status', '=', 'blocked')]"/>
+                <filter string="Outside Company Network" name="outside_network"
+                        domain="[('reason', '=', 'outside_network')]"/>
+                <filter string="Allowed" name="allowed" domain="[('status', '=', 'allowed')]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_soc_login_event_mark_activities_done" model="ir.actions.server">
+        <field name="name">Mark Activities Done</field>
+        <field name="model_id" ref="model_soc_login_event"/>
+        <field name="binding_model_id" ref="model_soc_login_event"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_mark_activities_done()</field>
+    </record>
+
+    <record id="action_soc_login_event" model="ir.actions.act_window">
+        <field name="name">Logins</field>
+        <field name="res_model">soc.login.event</field>
+        <field name="view_mode">tree</field>
+        <field name="view_id" ref="view_soc_login_event_tree"/>
+        <field name="search_view_id" ref="view_soc_login_event_search"/>
+    </record>
+</odoo>
