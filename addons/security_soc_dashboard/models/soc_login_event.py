@@ -57,6 +57,192 @@ class SocLoginEvent(models.Model):
     notified = fields.Boolean(default=False, readonly=True)
     ip_ban_count = fields.Integer("Bans on this IP", compute="_compute_ip_ban_count")
 
+    # Account & Remote Access Context (pulled from user_id)
+    user_is_portal = fields.Boolean(compute="_compute_user_context")
+    user_type_label = fields.Char("User Type", compute="_compute_user_context")
+    user_account_active = fields.Char("Account Status", compute="_compute_user_context")
+    user_2fa_status = fields.Char("Two-Factor Auth", compute="_compute_user_context")
+    user_remote_status = fields.Selection(
+        [
+            ("active", "Active"),
+            ("expired", "Expired"),
+            ("off", "Off"),
+            ("exempt", "Exempt (Portal)"),
+            ("none", "No Linked User"),
+        ],
+        string="Remote Access Status",
+        compute="_compute_user_context",
+    )
+    user_allowed_remote_ip = fields.Char("Approved Remote IP", compute="_compute_user_context")
+    user_remote_access_until = fields.Datetime("Access Expires At", compute="_compute_user_context")
+
+    # Request & Device Breakdown
+    client_summary = fields.Char("Client / OS", compute="_compute_device_breakdown")
+    request_channel = fields.Char("Channel", compute="_compute_device_breakdown")
+    client_is_automated = fields.Boolean("Automated / Script Client", compute="_compute_device_breakdown")
+
+    # Attack & Correlation Context
+    recent_ip_attempts_24h = fields.Integer("IP Attempts (24h)", compute="_compute_correlation_context")
+    recent_ip_blocked_24h = fields.Integer("IP Blocked (24h)", compute="_compute_correlation_context")
+    recent_user_attempts_24h = fields.Integer("Account Attempts (24h)", compute="_compute_correlation_context")
+    related_event_ids = fields.Many2many(
+        "soc.login.event",
+        string="Related Login Attempts (24h)",
+        compute="_compute_correlation_context",
+    )
+    related_ban_ids = fields.Many2many(
+        "fail2ban.ban",
+        string="Fail2ban Bans on IP",
+        compute="_compute_correlation_context",
+    )
+    related_alert_ids = fields.Many2many(
+        "soc.alert",
+        string="Related SOC Alerts",
+        compute="_compute_correlation_context",
+    )
+
+    @api.depends("user_id")
+    def _compute_user_context(self):
+        for event in self:
+            user = event.user_id.sudo()
+            if not user:
+                event.user_is_portal = False
+                event.user_type_label = _("Unlinked / Unknown Account")
+                event.user_account_active = _("N/A")
+                event.user_2fa_status = _("N/A")
+                event.user_remote_status = "none"
+                event.user_allowed_remote_ip = _("N/A")
+                event.user_remote_access_until = False
+                continue
+
+            event.user_is_portal = bool(user.share)
+            event.user_type_label = _("Portal Customer") if user.share else _("Internal Employee")
+            event.user_account_active = _("Active") if user.active else _("Archived / Disabled")
+            totp_enabled = bool(getattr(user, "totp_enabled", False))
+            event.user_2fa_status = _("Enabled") if totp_enabled else _("Disabled")
+
+            if user.share:
+                event.user_remote_status = "exempt"
+                event.user_allowed_remote_ip = _("Not required (Portal)")
+                event.user_remote_access_until = False
+            else:
+                event.user_remote_status = user.soc_remote_access_status or "off"
+                event.user_allowed_remote_ip = user.soc_allowed_remote_ip or _("None configured")
+                event.user_remote_access_until = user.soc_remote_access_until
+
+    @api.depends("user_agent")
+    def _compute_device_breakdown(self):
+        automated_tokens = (
+            "python", "curl", "wget", "postman", "httpx", "aiohttp",
+            "go-http", "java/", "xmlrpc", "bot", "crawler", "scanner",
+            "nikto", "sqlmap", "libwww",
+        )
+        for event in self:
+            ua = (event.user_agent or "").strip()
+            if not ua:
+                event.client_summary = _("Empty / Missing User-Agent")
+                event.request_channel = _("API / Automated Request")
+                event.client_is_automated = True
+                continue
+
+            ua_lower = ua.lower()
+            is_auto = any(token in ua_lower for token in automated_tokens)
+            event.client_is_automated = is_auto
+            event.request_channel = (
+                _("API / RPC or Script") if is_auto else _("Web Browser (/web/login)")
+            )
+
+            # Detect OS
+            if "windows nt" in ua_lower:
+                os_name = "Windows"
+            elif "iphone" in ua_lower or "ipad" in ua_lower:
+                os_name = "iOS"
+            elif "android" in ua_lower:
+                os_name = "Android"
+            elif "mac os x" in ua_lower or "macintosh" in ua_lower:
+                os_name = "macOS"
+            elif "linux" in ua_lower:
+                os_name = "Linux"
+            else:
+                os_name = _("Other / Script")
+
+            # Detect Browser / Client
+            if is_auto:
+                browser_name = ua.split()[0][:40]
+            elif "edg/" in ua_lower:
+                browser_name = "Edge"
+            elif "opr/" in ua_lower or "opera" in ua_lower:
+                browser_name = "Opera"
+            elif "chrome/" in ua_lower and "chromium" not in ua_lower:
+                browser_name = "Chrome"
+            elif "firefox/" in ua_lower:
+                browser_name = "Firefox"
+            elif "safari/" in ua_lower:
+                browser_name = "Safari"
+            else:
+                browser_name = _("Unknown Browser")
+
+            event.client_summary = f"{os_name} · {browser_name}"
+
+    def _compute_correlation_context(self):
+        LoginEvent = self.env["soc.login.event"].sudo()
+        Ban = self.env["fail2ban.ban"].sudo()
+        Alert = self.env["soc.alert"].sudo()
+
+        for event in self:
+            anchor = event.event_time or fields.Datetime.now()
+            window_start = anchor - timedelta(hours=24)
+
+            if event.ip:
+                ip_domain = [("ip", "=", event.ip), ("event_time", ">=", window_start)]
+                event.recent_ip_attempts_24h = LoginEvent.search_count(ip_domain)
+                event.recent_ip_blocked_24h = LoginEvent.search_count(ip_domain + [("status", "=", "blocked")])
+                event.related_ban_ids = Ban.search([("ip", "=", event.ip)], order="banned_at desc, id desc", limit=25)
+            else:
+                event.recent_ip_attempts_24h = 0
+                event.recent_ip_blocked_24h = 0
+                event.related_ban_ids = Ban
+
+            if event.login:
+                event.recent_user_attempts_24h = LoginEvent.search_count([
+                    ("login", "=", event.login),
+                    ("event_time", ">=", window_start),
+                ])
+            else:
+                event.recent_user_attempts_24h = 0
+
+            # Related events in the 24h window matching same IP or same login (excluding current record)
+            or_clauses = []
+            if event.ip:
+                or_clauses.append(("ip", "=", event.ip))
+            if event.login:
+                or_clauses.append(("login", "=", event.login))
+
+            if or_clauses:
+                rel_domain = [("id", "!=", event.id), ("event_time", ">=", window_start)]
+                if len(or_clauses) == 2:
+                    rel_domain += ["|", or_clauses[0], or_clauses[1]]
+                else:
+                    rel_domain += or_clauses
+                event.related_event_ids = LoginEvent.search(rel_domain, order="event_time desc, id desc", limit=25)
+            else:
+                event.related_event_ids = LoginEvent
+
+            # Related SOC alerts matching IP or User
+            alert_clauses = []
+            if event.ip:
+                alert_clauses.append(("ip", "=", event.ip))
+            if event.user_id:
+                alert_clauses.append(("user_id", "=", event.user_id.id))
+
+            if alert_clauses:
+                alert_domain = (
+                    ["|", alert_clauses[0], alert_clauses[1]] if len(alert_clauses) == 2 else alert_clauses
+                )
+                event.related_alert_ids = Alert.search(alert_domain, order="event_time desc, id desc", limit=25)
+            else:
+                event.related_alert_ids = Alert
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:

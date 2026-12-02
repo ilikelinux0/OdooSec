@@ -105,7 +105,8 @@
 
                     <div class="mt-3">
                         <h4>Logins</h4>
-                        <field name="login_event_ids" nolabel="1">
+                        <field name="login_event_ids" nolabel="1"
+                               context="{'form_view_ref': 'security_soc_dashboard.view_soc_login_event_form'}">
                             <tree decoration-danger="ip_ban_count &gt; 0" decoration-warning="status == 'blocked'">
                                 <field name="event_time" string="When"/>
                                 <field name="user_id"/>

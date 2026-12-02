@@ -28,6 +28,8 @@ from a new address, or a burst of deletions on sensitive models.
         "web.assets_backend": [
             "security_soc_dashboard/static/src/scss/soc_dashboard.scss",
             "security_soc_dashboard/static/src/js/soc_dashboard_auto_refresh.js",
+            "security_soc_dashboard/static/src/js/remote_access_list.js",
+            "security_soc_dashboard/static/src/js/login_event_investigate_list.js",
         ],
     },
     "installable": True,

@@ -155,9 +155,27 @@ class SocDashboard(models.Model):
             self.env["soc.alert"]._sensitive_change_domain()
         return self._list_action(_("Deletions"), "auditlog.log", domain)
 
+    def _login_event_list_action(self, name, domain):
+        tree_view = self.env.ref("security_soc_dashboard.view_soc_login_event_investigate_tree", raise_if_not_found=False)
+        form_view = self.env.ref("security_soc_dashboard.view_soc_login_event_form", raise_if_not_found=False)
+        search_view = self.env.ref("security_soc_dashboard.view_soc_login_event_search", raise_if_not_found=False)
+        return {
+            "type": "ir.actions.act_window",
+            "name": name,
+            "res_model": "soc.login.event",
+            "view_mode": "tree,form",
+            "views": [
+                (tree_view.id if tree_view else False, "tree"),
+                (form_view.id if form_view else False, "form"),
+            ],
+            "search_view_id": search_view.id if search_view else False,
+            "domain": domain,
+            "context": {"create": False},
+        }
+
     def action_open_logins(self):
-        return self._list_action(_("Logins"), "soc.login.event", [("event_time", ">=", self._period_start())])
+        return self._login_event_list_action(_("Logins"), [("event_time", ">=", self._period_start())])
 
     def action_open_blocked_logins(self):
         domain = [("event_time", ">=", self._period_start()), ("status", "=", "blocked")]
-        return self._list_action(_("Blocked logins"), "soc.login.event", domain)
+        return self._login_event_list_action(_("Blocked logins"), domain)

@@ -6,7 +6,7 @@
         <field name="mode">primary</field>
         <field name="priority">99</field>
         <field name="arch" type="xml">
-            <tree string="Remote Access" editable="bottom" create="false" delete="false">
+            <tree string="Remote Access" editable="bottom" create="false" delete="false" js_class = "soc_remote_access_list">
                 <field name="soc_can_edit_remote" column_invisible="True"/>
                 <field name="name" readonly="1"/>
                 <field name="login" readonly="1"/>
@@ -24,11 +24,31 @@
         </field>
     </record>
 
+    <record id="view_users_remote_access_search" model="ir.ui.view">
+        <field name="name">res.users.remote.access.search</field>
+        <field name="model">res.users</field>
+        <field name="arch" type="xml">
+            <search string="Remote Access">
+                <field name="name" string="User"/>
+                <field name="login" string="Login"/>
+                <field name="soc_allowed_remote_ip" string="Allowed Remote IP"/>
+
+                <filter string="Temporary Access On"
+                        name="remote_access_on"
+                        domain="['&amp;', ('soc_temp_remote_access', '=', True), '|', ('soc_remote_access_until', '=', False), ('soc_remote_access_until', '&gt;', datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter string="Temporary Access Off"
+                        name="remote_access_off"
+                        domain="['|', ('soc_temp_remote_access', '=', False), '&amp;', ('soc_remote_access_until', '!=', False), ('soc_remote_access_until', '&lt;=', datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'))]"/>
+            </search>
+        </field>
+    </record>
+
     <record id="action_soc_remote_access" model="ir.actions.act_window">
         <field name="name">Remote Access</field>
         <field name="res_model">res.users</field>
         <field name="view_mode">tree</field>
         <field name="view_id" ref="view_users_remote_access_tree"/>
+        <field name="search_view_id" ref="view_users_remote_access_search"/>
         <field name="domain">[('share', '=', False)]</field>
         <field name="context">{'create': False, 'delete': False}</field>
     </record>

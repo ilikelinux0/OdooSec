@@ -8,6 +8,12 @@
               sequence="10" groups="group_soc_analyst"/>
     <menuitem id="menu_soc_logins" name="Logins" parent="menu_soc_investigate"
               action="action_soc_login_event" sequence="10"/>
+    <record id="action_soc_sensitive_changes" model="ir.actions.act_window">
+        <field name="name">Audit log</field>
+        <field name="res_model">auditlog.log</field>
+        <field name="view_mode">tree,form</field>
+        <field name="context">{'create': False}</field>
+    </record>
     <menuitem id="menu_soc_audit_log" name="Audit log" parent="menu_soc_investigate"
               action="action_soc_sensitive_changes" sequence="20"/>
     <menuitem id="menu_soc_remote_access" name="Remote Access" parent="fail2ban_logger.menu_security_root"

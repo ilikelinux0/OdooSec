@@ -2,3 +2,8 @@
 .o_soc_dashboard .o_form_sheet {
     max-width: none !important;
 }
+
+.o_form_view.o_soc_settings_form .o_control_panel,
+.o_action:has(.o_soc_settings_form) .o_control_panel {
+    display: none !important;
+}

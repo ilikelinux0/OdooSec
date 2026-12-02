@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <!-- Default Tree View: used by the Clock Icon notification shortcut (keeps redirect + Mark Activities Done) -->
     <record id="view_soc_login_event_tree" model="ir.ui.view">
         <field name="name">soc.login.event.tree</field>
         <field name="model">soc.login.event</field>
+        <field name="priority">16</field>
         <field name="arch" type="xml">
             <tree string="Logins" create="false" edit="false" delete="false"
                   action="action_open_remote_access" type="object">
@@ -17,6 +19,156 @@
                 <field name="reason"/>
                 <field name="ip_ban_count"/>
             </tree>
+        </field>
+    </record>
+
+    <!-- Investigation Tree View: used by Investigate -> Logins and Dashboard smart buttons -->
+    <record id="view_soc_login_event_investigate_tree" model="ir.ui.view">
+        <field name="name">soc.login.event.investigate.tree</field>
+        <field name="model">soc.login.event</field>
+        <field name="mode">primary</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <tree string="Logins" create="false" edit="false" delete="false"
+                  js_class="soc_login_event_investigate_list">
+                <field name="event_time"/>
+                <field name="user_id"/>
+                <field name="login"/>
+                <field name="ip"/>
+                <field name="country"/>
+                <field name="status" widget="badge"
+                       decoration-success="status == 'allowed'"
+                       decoration-danger="status == 'blocked'"/>
+                <field name="reason"/>
+                <field name="ip_ban_count"/>
+            </tree>
+        </field>
+    </record>
+
+    <!-- Detail Form View: opens when clicking a login entry in Logins, Blocked Logins, or Dashboard -->
+    <record id="view_soc_login_event_form" model="ir.ui.view">
+        <field name="name">soc.login.event.form</field>
+        <field name="model">soc.login.event</field>
+        <field name="priority">16</field>
+        <field name="arch" type="xml">
+            <form string="Login Event" create="false" edit="false" delete="false">
+                <header>
+                    <field name="user_is_portal" invisible="1"/>
+                    <button name="action_open_remote_access"
+                            type="object"
+                            string="Manage Remote Access"
+                            class="btn-primary"
+                            invisible="not user_id or user_is_portal"/>
+                    <field name="status" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <label for="login" string="Attempted Login"/>
+                        <h1>
+                            <field name="login" readonly="1"/>
+                        </h1>
+                    </div>
+
+                    <group>
+                        <group string="Event Summary">
+                            <field name="event_time"/>
+                            <field name="status" widget="badge"
+                                   decoration-success="status == 'allowed'"
+                                   decoration-danger="status == 'blocked'"/>
+                            <field name="reason"/>
+                            <field name="ip"/>
+                            <field name="country"/>
+                            <field name="ip_ban_count"/>
+                            <field name="notified"/>
+                        </group>
+
+                        <group string="Account &amp; Remote Access Context">
+                            <field name="user_id"/>
+                            <field name="user_type_label"/>
+                            <field name="user_account_active"/>
+                            <field name="user_2fa_status"/>
+                            <field name="user_remote_status" widget="badge"
+                                   decoration-success="user_remote_status == 'active'"
+                                   decoration-danger="user_remote_status == 'expired'"
+                                   decoration-info="user_remote_status == 'exempt'"
+                                   decoration-muted="user_remote_status in ('off', 'none')"/>
+                            <field name="user_allowed_remote_ip"/>
+                            <field name="user_remote_access_until"/>
+                        </group>
+                    </group>
+
+                    <group string="Request &amp; Device Breakdown">
+                        <group>
+                            <field name="client_summary"/>
+                            <field name="request_channel"/>
+                            <field name="client_is_automated"/>
+                        </group>
+                        <group>
+                            <field name="user_agent"/>
+                        </group>
+                    </group>
+
+                    <group string="Attack &amp; Correlation Context (24h Window)">
+                        <group>
+                            <field name="recent_ip_attempts_24h"/>
+                            <field name="recent_ip_blocked_24h"/>
+                        </group>
+                        <group>
+                            <field name="recent_user_attempts_24h"/>
+                            <field name="ip_ban_count" string="Total Fail2ban Bans on IP"/>
+                        </group>
+                    </group>
+
+                    <notebook>
+                        <page string="Recent Activity (24h)" name="recent_activity">
+                            <field name="related_event_ids" nolabel="1" readonly="1">
+                                <tree decoration-danger="status == 'blocked'">
+                                    <field name="event_time"/>
+                                    <field name="user_id"/>
+                                    <field name="login"/>
+                                    <field name="ip"/>
+                                    <field name="status" widget="badge"
+                                           decoration-success="status == 'allowed'"
+                                           decoration-danger="status == 'blocked'"/>
+                                    <field name="reason"/>
+                                </tree>
+                            </field>
+                        </page>
+                        <page string="Fail2ban Bans on IP" name="fail2ban_bans">
+                            <field name="related_ban_ids" nolabel="1" readonly="1">
+                                <tree decoration-danger="is_active" decoration-muted="not is_active">
+                                    <field name="banned_at" string="When"/>
+                                    <field name="ip"/>
+                                    <field name="jail"/>
+                                    <field name="failure_count" string="Failures"/>
+                                    <field name="targeted_logins" string="Accounts tried"/>
+                                    <field name="is_active" column_invisible="True"/>
+                                </tree>
+                            </field>
+                        </page>
+                        <page string="Related SOC Alerts" name="related_alerts">
+                            <field name="related_alert_ids" nolabel="1" readonly="1">
+                                <tree decoration-danger="severity == 'critical'" decoration-warning="severity == 'high'">
+                                    <field name="event_time" string="When"/>
+                                    <field name="severity" widget="badge"
+                                           decoration-danger="severity == 'critical'"
+                                           decoration-warning="severity == 'high'"
+                                           decoration-info="severity in ('low', 'medium')"/>
+                                    <field name="name"/>
+                                    <field name="user_id"/>
+                                    <field name="ip"/>
+                                    <field name="state" widget="badge"/>
+                                </tree>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <div class="oe_chatter">
+                    <field name="message_follower_ids"/>
+                    <field name="activity_ids"/>
+                    <field name="message_ids"/>
+                </div>
+            </form>
         </field>
     </record>
 
@@ -49,8 +201,22 @@
     <record id="action_soc_login_event" model="ir.actions.act_window">
         <field name="name">Logins</field>
         <field name="res_model">soc.login.event</field>
-        <field name="view_mode">tree</field>
-        <field name="view_id" ref="view_soc_login_event_tree"/>
+        <field name="view_mode">tree,form</field>
         <field name="search_view_id" ref="view_soc_login_event_search"/>
+        <field name="context">{'create': False}</field>
+    </record>
+
+    <record id="action_soc_login_event_view_tree" model="ir.actions.act_window.view">
+        <field name="sequence" eval="10"/>
+        <field name="view_mode">tree</field>
+        <field name="view_id" ref="view_soc_login_event_investigate_tree"/>
+        <field name="act_window_id" ref="action_soc_login_event"/>
+    </record>
+
+    <record id="action_soc_login_event_view_form" model="ir.actions.act_window.view">
+        <field name="sequence" eval="20"/>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_soc_login_event_form"/>
+        <field name="act_window_id" ref="action_soc_login_event"/>
     </record>
 </odoo>

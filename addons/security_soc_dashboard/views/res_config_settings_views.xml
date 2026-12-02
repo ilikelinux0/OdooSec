@@ -6,7 +6,7 @@
         <field name="mode">primary</field>
         <field name="priority">99</field>
         <field name="arch" type="xml">
-            <form string="Security Operations Settings" class="oe_form_configuration">
+            <form string="Security Operations Settings" class="oe_form_configuration o_soc_settings_form" create="false" delete="false">
                 <header>
                     <button string="Save" type="object" name="execute" class="oe_highlight"/>
                     <button string="Discard" type="object" name="cancel" special="cancel"/>
