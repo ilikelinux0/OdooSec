@@ -4,7 +4,7 @@
         <field name="name">soc.dashboard.view.form</field>
         <field name="model">soc.dashboard</field>
         <field name="arch" type="xml">
-            <form string="Security Operations" class="o_soc_dashboard" create="false" delete="false" duplicate="false">
+            <form string="Security Operations" class="o_soc_dashboard" js_class="soc_dashboard_form" create="false" delete="false" duplicate="false">
                 <header>
                     <button name="action_refresh" type="object" string="Refresh" class="btn-primary"/>
                     <button name="action_sync_and_correlate" type="object" string="Import bans and correlate now"

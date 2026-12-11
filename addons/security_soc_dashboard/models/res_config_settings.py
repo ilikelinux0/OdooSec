@@ -56,6 +56,22 @@ class ResConfigSettings(models.TransientModel):
         default="res.users,res.groups,res.partner,res.partner.bank,account.move,account.payment,hr.employee,ir.rule,ir.model.access,ir.config_parameter",
         help="Comma-separated list of technical Odoo model names watched for sensitive edits and deletions.",
     )
+    soc_agent_enabled = fields.Boolean(
+        string="Enable SOC Agent",
+        default=False,
+        help="Shows the AI assistant panel on the Security Operations dashboard. Questions and the security "
+             "data the agent reads (IPs, logins, audit entries) are sent to Google Gemini. On the free tier "
+             "Google may use that data to improve its products: suitable for a lab, not for production data.",
+    )
+    soc_agent_api_key = fields.Char(
+        string="Gemini API Key",
+        help="API key from Google AI Studio. Stored as a system parameter visible only to SOC Managers.",
+    )
+    soc_agent_model = fields.Char(
+        string="Gemini Model",
+        default="gemini-3.5-flash",
+        help="Gemini model id used by the SOC Agent, for example gemini-3.5-flash.",
+    )
 
     @staticmethod
     def _parse_int_param(raw_val, default):
@@ -82,6 +98,7 @@ class ResConfigSettings(models.TransientModel):
         company_networks = ICP.get_param("security_soc_dashboard.company_networks")
         block_jail = ICP.get_param("security_soc_dashboard.block_jail")
         sensitive_models = ICP.get_param("security_soc_dashboard.sensitive_models")
+        agent_model = ICP.get_param("security_soc_dashboard.agent_model")
 
         res.update(
             soc_enforce_company_network=self._parse_bool_param(
@@ -114,6 +131,11 @@ class ResConfigSettings(models.TransientModel):
                 if sensitive_models in (False, None)
                 else sensitive_models
             ),
+            soc_agent_enabled=self._parse_bool_param(
+                ICP.get_param("security_soc_dashboard.agent_enabled"), False
+            ),
+            soc_agent_api_key=ICP.get_param("security_soc_dashboard.agent_api_key") or False,
+            soc_agent_model="gemini-3.5-flash" if agent_model in (False, None) else agent_model,
         )
         return res
 
@@ -137,6 +159,8 @@ class ResConfigSettings(models.TransientModel):
                 raise ValidationError(_("Fail2ban Jail Name cannot be empty."))
             if not (rec.soc_sensitive_models or "").strip():
                 raise ValidationError(_("Monitored Sensitive Models cannot be empty."))
+            if not (rec.soc_agent_model or "").strip():
+                raise ValidationError(_("Gemini Model cannot be empty."))
 
             if rec.soc_enforce_company_network and not (rec.soc_company_networks or "").strip():
                 raise ValidationError(
@@ -178,6 +202,7 @@ class ResConfigSettings(models.TransientModel):
         "soc_mass_delete_window_minutes",
         "soc_block_jail",
         "soc_sensitive_models",
+        "soc_agent_model",
     )
     def _check_soc_company_networks(self):
         self._validate_soc_settings()
@@ -226,6 +251,12 @@ class ResConfigSettings(models.TransientModel):
                 "security_soc_dashboard.sensitive_models",
                 (rec.soc_sensitive_models or "").strip(),
             )
+            ICP.set_param(
+                "security_soc_dashboard.agent_enabled",
+                "True" if rec.soc_agent_enabled else "False",
+            )
+            ICP.set_param("security_soc_dashboard.agent_api_key", (rec.soc_agent_api_key or "").strip())
+            ICP.set_param("security_soc_dashboard.agent_model", (rec.soc_agent_model or "").strip())
 
     @api.model_create_multi
     def create(self, vals_list):

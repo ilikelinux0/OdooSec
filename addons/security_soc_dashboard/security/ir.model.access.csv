@@ -8,3 +8,6 @@ access_auditlog_log_line_soc_analyst,auditlog.log.line soc analyst,auditlog.mode
 access_res_users_soc_manager,res.users soc manager,base.model_res_users,group_soc_manager,1,1,0,0
 access_ir_config_parameter_soc_manager,ir.config_parameter soc manager,base.model_ir_config_parameter,group_soc_manager,1,1,0,0
 access_res_config_settings_soc_manager,res.config.settings soc manager,base.model_res_config_settings,group_soc_manager,1,1,1,1
+access_soc_agent_proposal_analyst,soc.agent.proposal analyst,model_soc_agent_proposal,group_soc_analyst,1,0,0,0
+access_soc_agent_conversation_analyst,soc.agent.conversation analyst,model_soc_agent_conversation,group_soc_analyst,1,1,1,0
+access_soc_agent_message_analyst,soc.agent.message analyst,model_soc_agent_message,group_soc_analyst,1,0,0,0

@@ -5,3 +5,7 @@ from . import soc_alert
 from . import soc_dashboard
 from . import res_config_settings
 from . import ir_http
+from . import soc_agent_proposal
+from . import soc_agent_llm
+from . import soc_agent_tools
+from . import soc_agent_conversation

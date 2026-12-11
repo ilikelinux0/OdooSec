@@ -37,7 +37,8 @@ class TestCorrelation(TransactionCase):
         self.assertEqual(len(alert), 1)
         self.assertEqual(alert.severity, "high")
         self.Alert._cron_correlate()
-        self.assertEqual(self.Alert.search_count([("rule", "=", "banned_ip_login")]), 1, "no duplicates")
+        self.assertEqual(self.Alert.search_count([("rule", "=", "banned_ip_login"), ("ip", "=", "203.0.113.7")]), 1,
+                         "no duplicates")
 
     def test_attacked_account_new_ip(self):
         self._ban("198.51.100.9", 60, (

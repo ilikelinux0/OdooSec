@@ -33,6 +33,15 @@
                     <group string="Monitored Models">
                         <field name="soc_sensitive_models" placeholder="e.g. res.users, account.move"/>
                     </group>
+                    <group string="SOC Agent (AI assistant)">
+                        <div class="alert alert-warning" role="alert" colspan="2">
+                            Lab use: the agent sends your questions and the security data it reads to Google Gemini.
+                            Every action it suggests still needs a SOC Manager to click Approve.
+                        </div>
+                        <field name="soc_agent_enabled"/>
+                        <field name="soc_agent_api_key" password="True"/>
+                        <field name="soc_agent_model"/>
+                    </group>
                 </sheet>
             </form>
         </field>

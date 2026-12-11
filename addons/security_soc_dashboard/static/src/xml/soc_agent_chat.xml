@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- Dashboard form: the normal form view with the agent panel docked on the right. -->
+    <t t-name="security_soc_dashboard.SocDashboardFormView" t-inherit="web.FormView" t-inherit-mode="primary">
+        <xpath expr="//div[hasclass('o_form_view_container')]" position="after">
+            <SocAgentChat/>
+        </xpath>
+    </t>
+
+    <t t-name="security_soc_dashboard.SocAgentChat">
+        <div t-attf-class="o_soc_agent_chat d-flex flex-column border-start bg-view {{ state.open ? 'o_open' : 'o_collapsed' }} {{ state.busy ? 'o_busy' : '' }}">
+            <div class="o_soc_agent_header d-flex align-items-center gap-2 px-3 py-2 border-bottom">
+                <t t-if="state.open">
+                    <i class="fa fa-user-secret"/>
+                    <strong class="flex-grow-1">SOC Agent</strong>
+                    <button class="btn btn-sm btn-light" title="New conversation" t-att-disabled="state.busy" t-on-click="newChat">
+                        <i class="fa fa-plus"/>
+                    </button>
+                    <button class="btn btn-sm btn-light" title="Hide the agent" t-on-click="toggle">
+                        <i class="fa fa-angle-double-right"/>
+                    </button>
+                </t>
+                <t t-else="">
+                    <button class="btn btn-sm btn-primary" title="Open the SOC Agent" t-on-click="toggle">
+                        <i class="fa fa-user-secret"/>
+                    </button>
+                </t>
+            </div>
+
+            <t t-if="state.open">
+                <div class="o_soc_agent_list flex-grow-1 overflow-auto px-3 py-2" t-ref="list">
+                    <div t-if="state.loading" class="text-muted small">Loading…</div>
+                    <t t-elif="!state.messages.length">
+                        <div class="text-muted small mb-2">
+                            Ask about alerts, IPs, accounts or audit activity. The agent can investigate on its own;
+                            anything it wants to change needs a SOC Manager to approve.
+                        </div>
+                        <div t-if="!state.enabled" class="alert alert-warning small py-2">
+                            The agent is turned off. A SOC Manager can enable it in Security &gt; Settings.
+                        </div>
+                        <div t-elif="!state.hasKey" class="alert alert-warning small py-2">
+                            No Gemini API key yet. A SOC Manager can add it in Security &gt; Settings.
+                        </div>
+                        <t t-else="">
+                            <button t-foreach="suggestions" t-as="suggestion" t-key="suggestion_index"
+                                    class="btn btn-sm btn-outline-secondary d-block w-100 text-start mb-1"
+                                    t-on-click="() => this.useSuggestion(suggestion)" t-esc="suggestion"/>
+                        </t>
+                    </t>
+
+                    <t t-foreach="state.messages" t-as="message" t-key="message.id">
+                        <div t-if="message.role === 'user'" class="o_soc_agent_msg o_user ms-auto mb-2 px-2 py-1 rounded">
+                            <span t-esc="message.content"/>
+                        </div>
+                        <div t-elif="message.role === 'assistant'" class="o_soc_agent_msg o_assistant o_markdown mb-2 px-2 py-1 rounded"
+                             t-out="renderMd(message.content)"/>
+                        <div t-elif="message.role === 'error'" class="alert alert-danger small py-1 px-2 mb-2">
+                            <i class="fa fa-exclamation-triangle me-1"/><span t-esc="message.content"/>
+                        </div>
+                        <t t-elif="message.role === 'tool'">
+                            <div t-if="!message.proposal" class="o_soc_agent_tool text-muted small mb-1 text-truncate"
+                                 t-att-title="toolLabel(message)">
+                                <i class="fa fa-search me-1"/><span t-esc="toolLabel(message)"/>
+                            </div>
+                            <div t-else="" class="card o_soc_agent_proposal mb-2">
+                                <t t-set="badge" t-value="proposalBadge(message.proposal)"/>
+                                <div class="card-body p-2">
+                                    <div class="d-flex align-items-start gap-2 mb-1">
+                                        <i class="fa fa-gavel mt-1"/>
+                                        <strong class="flex-grow-1" t-esc="message.proposal.summary"/>
+                                        <span t-attf-class="badge {{ badge[1] }}" t-esc="badge[0]"/>
+                                    </div>
+                                    <div t-if="message.proposal.rationale" class="small text-muted mb-1">
+                                        <em>Agent's reasoning (unverified):</em>
+                                        <span t-esc="message.proposal.rationale"/>
+                                    </div>
+                                    <div t-if="message.proposal.result" class="small mb-1" t-esc="message.proposal.result"/>
+                                    <div t-if="message.proposal.decided_by" class="small text-muted mb-1">
+                                        Decided by <span t-esc="message.proposal.decided_by"/>
+                                    </div>
+                                    <div t-if="message.proposal.can_decide" class="d-flex gap-2">
+                                        <button class="btn btn-sm btn-primary" t-att-disabled="message.proposal.deciding"
+                                                t-on-click="() => this.decide(message, 'approve')">Approve</button>
+                                        <button class="btn btn-sm btn-secondary" t-att-disabled="message.proposal.deciding"
+                                                t-on-click="() => this.decide(message, 'reject')">Reject</button>
+                                    </div>
+                                    <div t-elif="message.proposal.state === 'pending'" class="small text-muted">
+                                        Waiting for a SOC Manager (Security &gt; Agent Proposals).
+                                    </div>
+                                </div>
+                            </div>
+                        </t>
+                    </t>
+                    <div t-if="state.busy" class="text-muted small mb-2">
+                        <i class="fa fa-circle-o-notch fa-spin me-1"/>Investigating…
+                    </div>
+                </div>
+
+                <div class="o_soc_agent_input border-top p-2 d-flex gap-2">
+                    <textarea class="form-control form-control-sm" rows="2" t-ref="input"
+                              placeholder="Ask about alerts, IPs, accounts…"
+                              t-model="state.input" t-on-keydown="onKeydown" t-att-disabled="state.busy"/>
+                    <button class="btn btn-primary btn-sm" title="Send" t-att-disabled="state.busy or !state.input.trim()"
+                            t-on-click="send">
+                        <i class="fa fa-paper-plane"/>
+                    </button>
+                </div>
+            </t>
+        </div>
+    </t>
+</templates>

@@ -28,4 +28,52 @@
         <field name="domain_force">[('key', '=like', 'security_soc_dashboard.%')]</field>
         <field name="groups" eval="[(4, ref('group_soc_manager'))]"/>
     </record>
+
+    <record id="rule_soc_agent_proposal_own" model="ir.rule">
+        <field name="name">SOC Agent proposals: analysts see their own</field>
+        <field name="model_id" ref="model_soc_agent_proposal"/>
+        <field name="domain_force">[('requested_by_id', '=', user.id)]</field>
+        <field name="groups" eval="[(4, ref('group_soc_analyst'))]"/>
+    </record>
+
+    <record id="rule_soc_agent_proposal_manager" model="ir.rule">
+        <field name="name">SOC Agent proposals: managers see all</field>
+        <field name="model_id" ref="model_soc_agent_proposal"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+        <field name="groups" eval="[(4, ref('group_soc_manager'))]"/>
+    </record>
+
+    <record id="rule_soc_agent_conversation_own" model="ir.rule">
+        <field name="name">SOC Agent conversations: own only</field>
+        <field name="model_id" ref="model_soc_agent_conversation"/>
+        <field name="domain_force">[('user_id', '=', user.id)]</field>
+        <field name="groups" eval="[(4, ref('group_soc_analyst'))]"/>
+    </record>
+
+    <record id="rule_soc_agent_conversation_manager_read" model="ir.rule">
+        <field name="name">SOC Agent conversations: managers read all (audit)</field>
+        <field name="model_id" ref="model_soc_agent_conversation"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+        <field name="groups" eval="[(4, ref('group_soc_manager'))]"/>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+
+    <record id="rule_soc_agent_message_own" model="ir.rule">
+        <field name="name">SOC Agent messages: own conversations only</field>
+        <field name="model_id" ref="model_soc_agent_message"/>
+        <field name="domain_force">[('conversation_id.user_id', '=', user.id)]</field>
+        <field name="groups" eval="[(4, ref('group_soc_analyst'))]"/>
+    </record>
+
+    <record id="rule_soc_agent_message_manager_read" model="ir.rule">
+        <field name="name">SOC Agent messages: managers read all (audit)</field>
+        <field name="model_id" ref="model_soc_agent_message"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+        <field name="groups" eval="[(4, ref('group_soc_manager'))]"/>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
 </odoo>
