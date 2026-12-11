@@ -162,11 +162,7 @@ class SocAgentTools(models.AbstractModel):
                 "record": _t(log.name, 100), "res_id": log.res_id}
 
     def _sensitive_domain(self):
-        """Alert._sensitive_change_domain() without the model_id.model join, which needs
-        read access on ir.model that SOC analysts don't have."""
-        names = self.env["soc.alert"]._sensitive_models()
-        model_ids = self.env["ir.model"].sudo().search([("model", "in", names)]).ids
-        return [("method", "in", ["create", "write", "unlink"]), ("model_id", "in", model_ids)]
+        return self.env["soc.alert"]._sensitive_change_domain()
 
     def _since(self, args, default_hours=24):
         return fields.Datetime.now() - timedelta(hours=_int(args.get("since_hours"), default_hours, 1, 24 * 90))

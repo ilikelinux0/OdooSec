@@ -48,3 +48,11 @@ class TestCorrelation(TransactionCase):
         self.Login.create({"user_id": self.user.id, "login": self.user.login, "ip": "192.0.2.44"})
         self.Alert._cron_correlate()
         self.assertTrue(self.Alert.search([("rule", "=", "targeted_account_new_ip"), ("user_id", "=", self.user.id)]))
+
+    def test_analyst_can_open_dashboard(self):
+        from odoo.tests.common import new_test_user
+        analyst = new_test_user(self.env, login="dash_analyst",
+                                groups="base.group_user,security_soc_dashboard.group_soc_analyst")
+        dashboard = self.env["soc.dashboard"].with_user(analyst).create({})
+        self.assertGreaterEqual(dashboard.kpi_sensitive_changes, 0)
+        self.assertGreaterEqual(dashboard.kpi_deletions, 0)

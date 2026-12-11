@@ -85,8 +85,14 @@ class SocAlert(models.Model):
         return [name.strip() for name in (raw or "").split(",") if name.strip()]
 
     @api.model
+    def _sensitive_model_ids(self):
+        # Resolved with sudo: SOC analysts have no read access on ir.model, so a
+        # ("model_id.model", ...) join would raise AccessError on their dashboard.
+        return self.env["ir.model"].sudo().search([("model", "in", self._sensitive_models())]).ids
+
+    @api.model
     def _sensitive_change_domain(self):
-        return [("method", "in", list(WATCHED_METHODS)), ("model_id.model", "in", self._sensitive_models())]
+        return [("method", "in", list(WATCHED_METHODS)), ("model_id", "in", self._sensitive_model_ids())]
 
     # ------------------------------------------------------------------
     # Analyst actions
@@ -232,7 +238,7 @@ class SocAlert(models.Model):
         since = fields.Datetime.now() - timedelta(hours=1)
         logs = Log.search(
             [("method", "=", "unlink"), ("create_date", ">=", since),
-             ("model_id.model", "in", self._sensitive_models())],
+             ("model_id", "in", self._sensitive_model_ids())],
             order="create_date asc, id asc",
         )
         by_user = defaultdict(list)
