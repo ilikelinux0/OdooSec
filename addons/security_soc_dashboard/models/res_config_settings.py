@@ -131,6 +131,12 @@ class ResConfigSettings(models.TransientModel):
                 raise ValidationError(_("Mass Deletion Threshold (Records) must be at least 1."))
             if rec.soc_mass_delete_window_minutes < 1:
                 raise ValidationError(_("Mass Deletion Time Window (Minutes) must be at least 1."))
+            # Blank values are stored verbatim (not dropped to defaults), so an empty jail
+            # would break "Block IP" and an empty model list would silently disable monitoring.
+            if not (rec.soc_block_jail or "").strip():
+                raise ValidationError(_("Fail2ban Jail Name cannot be empty."))
+            if not (rec.soc_sensitive_models or "").strip():
+                raise ValidationError(_("Monitored Sensitive Models cannot be empty."))
 
             if rec.soc_enforce_company_network and not (rec.soc_company_networks or "").strip():
                 raise ValidationError(
@@ -170,6 +176,8 @@ class ResConfigSettings(models.TransientModel):
         "soc_followup_minutes",
         "soc_mass_delete_threshold",
         "soc_mass_delete_window_minutes",
+        "soc_block_jail",
+        "soc_sensitive_models",
     )
     def _check_soc_company_networks(self):
         self._validate_soc_settings()

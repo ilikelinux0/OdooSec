@@ -65,6 +65,8 @@ class TestFail2banImport(TransactionCase):
         Ban = self.env["fail2ban.ban"]
         Ban._cron_sync(raise_errors=True)
         ban = Ban.search([("ip", "=", "203.0.113.9")])
+        # action_unban is restricted to Fail2ban managers; the test runs as the system user.
+        self.env.user.groups_id |= self.env.ref("fail2ban_logger.group_fail2ban_manager")
         with patch.object(type(self.env["fail2ban.bridge"]), "run_helper", return_value="1") as helper:
             ban.action_unban()
         helper.assert_called_once_with("unban", "sshd", "203.0.113.9")
