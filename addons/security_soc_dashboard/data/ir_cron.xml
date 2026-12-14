@@ -12,4 +12,30 @@
         <field name="doall" eval="False"/>
         <field name="active" eval="True"/>
     </record>
+
+    <record id="ir_cron_soc_close_idle_sessions" model="ir.cron">
+        <field name="name">SOC: close idle work sessions</field>
+        <field name="model_id" ref="model_soc_work_session"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_close_idle_sessions()</field>
+        <field name="interval_number">5</field>
+        <field name="interval_type">minutes</field>
+        <!-- Odoo 17 only: remove numbercall and doall on Odoo 18+. -->
+        <field name="numbercall">-1</field>
+        <field name="doall" eval="False"/>
+        <field name="active" eval="True"/>
+    </record>
+
+    <record id="ir_cron_soc_purge_expired_logs" model="ir.cron">
+        <field name="name">SOC: purge expired logs</field>
+        <field name="model_id" ref="model_soc_alert"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_purge_expired_logs()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <!-- Odoo 17 only: remove numbercall and doall on Odoo 18+. -->
+        <field name="numbercall">-1</field>
+        <field name="doall" eval="False"/>
+        <field name="active" eval="True"/>
+    </record>
 </odoo>

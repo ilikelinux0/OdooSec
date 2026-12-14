@@ -4,7 +4,7 @@
         <field name="name">soc.alert.view.tree</field>
         <field name="model">soc.alert</field>
         <field name="arch" type="xml">
-            <tree string="Alerts" create="false" delete="false"
+            <tree string="Alerts" create="false" 
                   decoration-danger="severity == 'critical'" decoration-warning="severity == 'high'"
                   decoration-muted="state == 'closed'">
                 <header>
@@ -28,7 +28,7 @@
         <field name="name">soc.alert.view.form</field>
         <field name="model">soc.alert</field>
         <field name="arch" type="xml">
-            <form string="Alert" create="false" delete="false">
+            <form string="Alert" create="false">
                 <header>
                     <button name="action_acknowledge" type="object" string="Acknowledge" class="btn-primary"
                             invisible="state != 'new'"/>

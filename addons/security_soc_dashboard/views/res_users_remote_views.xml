@@ -39,6 +39,13 @@
                 <filter string="Temporary Access Off"
                         name="remote_access_off"
                         domain="['|', ('soc_temp_remote_access', '=', False), '&amp;', ('soc_remote_access_until', '!=', False), ('soc_remote_access_until', '&lt;=', datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                
+                <group expand="0" string="Group By">
+                    <filter string="Employee" name="group_by_employee" context="{'group_by': 'name'}"/>
+                    <filter string="Allowed Remote IP" name="group_by_allowed_ip" context="{'group_by': 'soc_allowed_remote_ip'}"/>
+                    <filter string="Date" name="group_by_date" context="{'group_by': 'soc_remote_access_until'}"/>
+                    <filter string="Status" name="group_by_status" context="{'group_by': 'soc_remote_access_status'}"/>
+                </group>            
             </search>
         </field>
     </record>

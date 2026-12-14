@@ -6,7 +6,7 @@
         <field name="model">soc.login.event</field>
         <field name="priority">16</field>
         <field name="arch" type="xml">
-            <tree string="Logins" create="false" edit="false" delete="false"
+            <tree string="Logins" create="false" edit="false"
                   action="action_open_remote_access" type="object">
                 <field name="event_time"/>
                 <field name="user_id"/>
@@ -29,8 +29,7 @@
         <field name="mode">primary</field>
         <field name="priority">99</field>
         <field name="arch" type="xml">
-            <tree string="Logins" create="false" edit="false" delete="false"
-                  js_class="soc_login_event_investigate_list">
+            <tree string="Logins" create="false" edit="false">
                 <field name="event_time"/>
                 <field name="user_id"/>
                 <field name="login"/>
@@ -51,7 +50,7 @@
         <field name="model">soc.login.event</field>
         <field name="priority">16</field>
         <field name="arch" type="xml">
-            <form string="Login Event" create="false" edit="false" delete="false">
+            <form string="Login Event" create="false" edit="false">
                 <header>
                     <field name="user_is_portal" invisible="1"/>
                     <button name="action_open_remote_access"
@@ -184,19 +183,18 @@
                 <filter string="Blocked" name="blocked" domain="[('status', '=', 'blocked')]"/>
                 <filter string="Outside Company Network" name="outside_network"
                         domain="[('reason', '=', 'outside_network')]"/>
+                <filter string="Tried to Login During Overtime Hours" name="outside_work_hours"
+                        domain="[('reason', '=', 'outside_work_hours')]"/>
                 <filter string="Allowed" name="allowed" domain="[('status', '=', 'allowed')]"/>
+                <group expand="0" string="Group By">
+                    <filter string="Employee" name="group_by_user" context="{'group_by': 'user_id'}"/>
+                    <filter string="Date" name="group_by_date" context="{'group_by': 'event_time'}"/>
+                    <filter string="Status" name="group_by_status" context="{'group_by': 'status'}"/>
+                </group>
             </search>
         </field>
     </record>
-
-    <record id="action_soc_login_event_mark_activities_done" model="ir.actions.server">
-        <field name="name">Mark Activities Done</field>
-        <field name="model_id" ref="model_soc_login_event"/>
-        <field name="binding_model_id" ref="model_soc_login_event"/>
-        <field name="binding_view_types">list</field>
-        <field name="state">code</field>
-        <field name="code">action = records.action_mark_activities_done()</field>
-    </record>
+            
 
     <record id="action_soc_login_event" model="ir.actions.act_window">
         <field name="name">Logins</field>

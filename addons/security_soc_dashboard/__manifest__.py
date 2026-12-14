@@ -18,6 +18,7 @@ from a new address, or a burst of deletions on sensitive models.
         "data/ir_cron.xml",
         "views/fail2ban_ban_views.xml",
         "views/soc_login_event_views.xml",
+        "views/soc_work_session_views.xml",
         "views/soc_alert_views.xml",
         "views/soc_dashboard_views.xml",
         "views/res_users_remote_views.xml",
@@ -30,6 +31,7 @@ from a new address, or a burst of deletions on sensitive models.
             "security_soc_dashboard/static/src/js/soc_dashboard_auto_refresh.js",
             "security_soc_dashboard/static/src/js/remote_access_list.js",
             "security_soc_dashboard/static/src/js/login_event_investigate_list.js",
+            'security_soc_dashboard/static/src/js/soc_readonly_form.js'
         ],
     },
     "installable": True,

@@ -7,3 +7,46 @@
 .o_action:has(.o_soc_settings_form) .o_control_panel {
     display: none !important;
 }
+
+// Center and evenly space all columns and values in the Work Session table
+.o_soc_work_session_tree {
+    tfoot {
+        display: none !important;
+    }
+
+    thead th:not(.o_list_record_selector),
+    thead th.o_list_number_th {
+        text-align: center !important;
+        vertical-align: middle !important;
+        padding-left: 10px !important;
+        padding-right: 10px !important;
+
+        > div,
+        span {
+            justify-content: center !important;
+            text-align: center !important;
+        }
+    }
+
+    tbody td:not(.o_list_record_selector),
+    tbody td.o_list_number,
+    tbody td.o_list_button {
+        text-align: center !important;
+        vertical-align: middle !important;
+        padding-left: 10px !important;
+        padding-right: 10px !important;
+    }
+
+    tbody td .o-checkbox {
+        justify-content: center !important;
+        margin: 0 auto !important;
+    }
+
+    tbody td input.o_input {
+        text-align: center !important;
+    }
+
+    tbody td.o_list_button {
+        white-space: nowrap !important;
+    }
+}

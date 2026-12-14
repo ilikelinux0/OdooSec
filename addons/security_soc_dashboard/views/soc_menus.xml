@@ -18,6 +18,8 @@
               action="action_soc_sensitive_changes" sequence="20"/>
     <menuitem id="menu_soc_remote_access" name="Remote Access" parent="fail2ban_logger.menu_security_root"
               action="action_soc_remote_access" sequence="25" groups="group_soc_analyst"/>
+    <menuitem id="menu_soc_work_hours" name="Work Session" parent="fail2ban_logger.menu_security_root"
+              action="action_soc_work_hours" sequence="28" groups="group_soc_analyst"/>
     <menuitem id="menu_soc_settings" name="Settings" parent="fail2ban_logger.menu_security_root"
               action="action_soc_config_settings" sequence="30" groups="group_soc_manager"/>
 </odoo>

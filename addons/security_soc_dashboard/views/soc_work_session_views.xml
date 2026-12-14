@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_soc_work_session_tree" model="ir.ui.view">
+        <field name="name">soc.work.session.tree</field>
+        <field name="model">soc.work.session</field>
+        <field name="arch" type="xml">
+            <tree string="Work Session" class="o_soc_work_session_tree" editable="top" create="false" delete="false">
+                <field name="state" column_invisible="1"/>
+                <field name="user_id" readonly="1" context="{'form_view_ref': 'security_soc_dashboard.view_users_soc_readonly_form'}"/>
+                <field name="session_date" readonly="1"/>
+                <field name="login_at" readonly="1"/>
+                <field name="last_activity_at" readonly="1"/>
+                <field name="logout_at" readonly="1"/>
+                <field name="worked_hours" widget="float_time" sum="Total Worked" readonly="1"/>
+                <field name="overtime_hours" widget="float_time" sum="Total Overtime" readonly="1"/>
+                <field name="end_reason" widget="badge" readonly="1"
+                       decoration-success="end_reason == 'active'"
+                       decoration-info="end_reason == 'manual_logout'"
+                       decoration-warning="end_reason == 'idle_timeout'"
+                       decoration-danger="end_reason == 'work_hours_ended'"/>
+                <field name="soc_overtime_status" widget="badge" readonly="1"
+                       decoration-success="soc_overtime_status == 'active'"
+                       decoration-muted="soc_overtime_status == 'off'"
+                       decoration-danger="soc_overtime_status == 'expired'"/>
+                <field name="soc_overtime_allowed" invisible="state != 'active'"/>
+                <field name="soc_overtime_hours" widget="float_time" invisible="state != 'active'"/>
+                <field name="soc_overtime_until" readonly="1" invisible="state != 'active'"/>
+                <button name="action_revoke_overtime"
+                        type="object"
+                        string="Revoke"
+                        icon="fa-times"
+                        class="btn-link text-danger"
+                        invisible="state != 'active' or not soc_overtime_allowed"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_users_soc_readonly_form" model="ir.ui.view">
+        <field name="name">res.users.soc.readonly.form</field>
+        <field name="model">res.users</field>
+        <field name="mode">primary</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <form string="Employee Account" create="false" edit="false" delete="false" js_class="soc_readonly_form">
+                <sheet>
+                    <field name="avatar_128" invisible="1"/>
+                    <field name="image_1920" widget="image" class="oe_avatar"
+                           options="{'preview_image': 'avatar_128'}" readonly="1"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1>
+                            <field name="name" readonly="1"/>
+                        </h1>
+                        <label for="login" string="Email Address"/>
+                        <h2>
+                            <field name="login" readonly="1"/>
+                        </h2>
+                    </div>
+                    <group>
+                        <field name="phone" widget="phone" readonly="1"/>
+                        <field name="mobile" widget="phone" readonly="1"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_soc_work_session_search" model="ir.ui.view">
+        <field name="name">soc.work.session.search</field>
+        <field name="model">soc.work.session</field>
+        <field name="arch" type="xml">
+            <search string="Search Work Session">
+                <field name="user_id"/>
+                <field name="session_date"/>
+                <filter string="Active Sessions" name="active_sessions" domain="[('state', '=', 'active')]"/>
+                <filter string="Today" name="today" domain="[('session_date', '=', context_today().strftime('%Y-%m-%d'))]"/>
+                <filter string="Has Overtime" name="has_overtime" domain="[('overtime_hours', '&gt;', 0)]"/>
+                <separator/>
+                <filter string="Logged Out" name="logged_out" domain="[('end_reason', '=', 'manual_logout')]"/>
+                <filter string="Idle Timeout" name="idle_timeout" domain="[('end_reason', '=', 'idle_timeout')]"/>
+                <filter string="Work Hours Ended" name="work_hours_ended" domain="[('end_reason', '=', 'work_hours_ended')]"/>
+                <group expand="0" string="Group By">
+                    <filter string="Employee" name="group_by_user" context="{'group_by': 'user_id'}"/>
+                    <filter string="Date" name="group_by_date" context="{'group_by': 'session_date'}"/>
+                    <filter string="Status" name="group_by_status" context="{'group_by': 'end_reason'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_soc_work_hours" model="ir.actions.act_window">
+        <field name="name">Work Session</field>
+        <field name="res_model">soc.work.session</field>
+        <field name="view_mode">tree</field>
+        <field name="search_view_id" ref="view_soc_work_session_search"/>
+        <field name="context">{'search_default_active_sessions': 1}</field>
+    </record>
+</odoo>

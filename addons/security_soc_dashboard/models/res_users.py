@@ -1,5 +1,8 @@
+from datetime import datetime, time, timedelta
 import ipaddress
 import logging
+
+import pytz
 
 from odoo import SUPERUSER_ID, _, api, fields, models
 from odoo.exceptions import AccessDenied, AccessError, ValidationError
@@ -11,6 +14,12 @@ REMOTE_ACCESS_FIELDS = {
     "soc_temp_remote_access",
     "soc_allowed_remote_ip",
     "soc_remote_access_until",
+}
+
+OVERTIME_FIELDS = {
+    "soc_overtime_allowed",
+    "soc_overtime_hours",
+    "soc_overtime_until",
 }
 
 
@@ -34,9 +43,31 @@ class ResUsers(models.Model):
         [("off", "Off"), ("active", "Active"), ("expired", "Expired")],
         string="Remote Status",
         compute="_compute_soc_remote_access_status",
+        store =True, 
     )
     soc_can_edit_remote = fields.Boolean(
         compute="_compute_soc_can_edit_remote",
+    )
+
+    # Overtime Approval Fields
+    soc_overtime_allowed = fields.Boolean(
+        string="Allow Overtime",
+        default=False,
+        help="Allow this employee to work after the configured Work End Time.",
+    )
+    soc_overtime_hours = fields.Float(
+        string="Approved Overtime (Hours)",
+        default=0.0,
+        help="Number of overtime hours approved for this employee (HH:MM).",
+    )
+    soc_overtime_until = fields.Datetime(
+        string="Overtime Valid Until",
+        help="Timestamp when this employee's overtime permission automatically expires.",
+    )
+    soc_overtime_status = fields.Selection(
+        [("off", "Off"), ("active", "Active"), ("expired", "Expired")],
+        string="Overtime Status",
+        compute="_compute_soc_overtime_status",
     )
 
     def _compute_soc_can_edit_remote(self):
@@ -55,11 +86,84 @@ class ResUsers(models.Model):
             else:
                 user.soc_remote_access_status = "active"
 
+    @api.depends("soc_overtime_allowed", "soc_overtime_hours", "soc_overtime_until")
+    def _compute_soc_overtime_status(self):
+        now = fields.Datetime.now()
+        for user in self:
+            if not user.soc_overtime_allowed:
+                user.soc_overtime_status = "off"
+            elif user.soc_overtime_until and user.soc_overtime_until < now:
+                user.soc_overtime_status = "expired"
+            else:
+                user.soc_overtime_status = "active"
+
+    @api.constrains("soc_overtime_hours")
+    def _check_soc_overtime_hours(self):
+        for user in self:
+            if user.soc_overtime_hours < 0:
+                raise ValidationError(_("Approved Overtime (Hours) cannot be negative."))
+
     @api.constrains("soc_allowed_remote_ip")
     def _check_soc_allowed_remote_ip(self):
         for user in self:
             if user.soc_allowed_remote_ip:
                 self._soc_validate_ip_list(user.soc_allowed_remote_ip)
+
+    @classmethod
+    def _soc_compute_overtime_expiry(cls, overtime_hours, env):
+        hours = max(0.0, float(overtime_hours or 0.0))
+        if hours <= 0.0:
+            return False
+        now_utc = fields.Datetime.now()
+        WorkSession = env["soc.work.session"]
+        tz = WorkSession._soc_get_company_tz()
+        now_local = pytz.UTC.localize(now_utc).astimezone(tz)
+
+        if WorkSession._soc_get_outside_reason(now_utc):
+            anchor_local = now_local
+        else:
+            work_end_float = WorkSession._soc_get_work_end_time()
+            end_hour = int(work_end_float)
+            end_minute = int(round((work_end_float - end_hour) * 60))
+            if end_minute >= 60:
+                end_hour += 1
+                end_minute = 0
+
+            if end_hour >= 24:
+                today_cutoff_local = tz.localize(
+                    datetime.combine(now_local.date() + timedelta(days=1), time(0, 0))
+                )
+            else:
+                today_cutoff_local = tz.localize(
+                    datetime.combine(now_local.date(), time(hour=end_hour, minute=end_minute))
+                )
+            anchor_local = max(now_local, today_cutoff_local)
+
+        expiry_local = anchor_local + timedelta(hours=hours)
+        return expiry_local.astimezone(pytz.UTC).replace(tzinfo=None)
+
+    def _soc_prepare_overtime_vals(self, vals):
+        prepared = dict(vals)
+        if "soc_overtime_allowed" in prepared and not prepared["soc_overtime_allowed"]:
+            prepared.setdefault("soc_overtime_hours", 0.0)
+            prepared.setdefault("soc_overtime_until", False)
+            return prepared
+
+        if "soc_overtime_hours" in prepared and float(prepared["soc_overtime_hours"] or 0.0) > 0.0:
+            prepared.setdefault("soc_overtime_allowed", True)
+
+        if prepared.get("soc_overtime_allowed") and float(prepared.get("soc_overtime_hours") or 0.0) <= 0.0:
+            if "soc_overtime_hours" not in prepared:
+                existing_hours = self[:1].soc_overtime_hours if len(self) == 1 else 0.0
+                prepared["soc_overtime_hours"] = existing_hours if existing_hours > 0.0 else 1.0
+
+        if ("soc_overtime_allowed" in prepared or "soc_overtime_hours" in prepared) and "soc_overtime_until" not in prepared:
+            hours = prepared.get("soc_overtime_hours")
+            if hours is None and len(self) == 1:
+                hours = self.soc_overtime_hours
+            if hours and float(hours) > 0.0:
+                prepared["soc_overtime_until"] = self._soc_compute_overtime_expiry(hours, self.env)
+        return prepared
 
     def _soc_prevent_self_lockout(self):
         if self.env.su:
@@ -86,6 +190,15 @@ class ResUsers(models.Model):
                 res = super(ResUsers, self.sudo()).write(vals)
                 self._soc_prevent_self_lockout()
                 return res
+
+        if OVERTIME_FIELDS.intersection(vals):
+            if not self.env.su and not self.env.user.has_group("security_soc_dashboard.group_soc_manager"):
+                raise AccessError(_("Only a SOC Manager can modify overtime permissions."))
+            prepared = self._soc_prepare_overtime_vals(vals)
+            if set(prepared).issubset(OVERTIME_FIELDS):
+                return super(ResUsers, self.sudo()).write(prepared)
+            vals = prepared
+
         res = super().write(vals)
         if REMOTE_ACCESS_FIELDS.intersection(vals):
             self._soc_prevent_self_lockout()
@@ -100,6 +213,15 @@ class ResUsers(models.Model):
             "soc_remote_access_until": False,
         })
         self._soc_prevent_self_lockout()
+
+    def action_revoke_overtime(self):
+        if not self.env.user.has_group("security_soc_dashboard.group_soc_manager"):
+            raise AccessError(_("Only a SOC Manager can revoke overtime permissions."))
+        self.sudo().write({
+            "soc_overtime_allowed": False,
+            "soc_overtime_hours": 0.0,
+            "soc_overtime_until": False,
+        })
 
     @classmethod
     def _login(cls, db, login, password, user_agent_env):
@@ -120,11 +242,80 @@ class ResUsers(models.Model):
             )
             raise AccessDenied(_("Access denied: logins are restricted to the company network."))
 
+        work_denial = cls._soc_get_work_hours_denial_reason(uid)
+        if work_denial:
+            cls._soc_log_event(
+                db, login, user_id=uid,
+                status="blocked",
+                reason=("outside_weekend" if work_denial == "weekend" else "outside_work_hours"),
+            )
+            if work_denial == "weekend":
+                raise AccessDenied(
+                    _("Access denied: weekend access is restricted. Overtime approval is required to log in on weekends.")
+                )
+            raise AccessDenied(
+                _("Access denied: outside regular work hours. Overtime approval is required to log in.")
+            )
+
         cls._soc_log_event(
             db, login, user_id=uid,
             status="allowed", reason="authenticated",
         )
+        cls._soc_open_work_session(uid)
         return uid
+
+    @classmethod
+    def _soc_open_work_session(cls, uid):
+        try:
+            with cls.pool.cursor() as cr:
+                env = api.Environment(cr, SUPERUSER_ID, {})
+                env["soc.work.session"]._soc_start_session(uid, force_new=True)
+                cr.commit()
+        except Exception:
+            _logger.exception("SOC: could not start work session for uid %s", uid)
+
+    @classmethod
+    def _soc_is_work_hours_exempt(cls, user):
+        if not user or user.id == SUPERUSER_ID or user.share:
+            return True
+        return (
+            user.has_group("base.group_system")
+            or user.has_group("security_soc_dashboard.group_soc_manager")
+        )
+
+    @classmethod
+    def _soc_get_work_hours_denial_reason(cls, uid, env=None):
+        def _evaluate(target_env):
+            if not uid or uid == SUPERUSER_ID:
+                return False
+            WorkSession = target_env["soc.work.session"]
+            if not WorkSession._soc_is_work_hours_enforced():
+                return False
+
+            user = target_env["res.users"].sudo().browse(uid).exists()
+            if cls._soc_is_work_hours_exempt(user):
+                return False
+
+            now = fields.Datetime.now()
+            outside_reason = WorkSession._soc_get_outside_reason(now)
+            if not outside_reason:
+                return False
+
+            if user.soc_overtime_allowed and user.soc_overtime_until and user.soc_overtime_until >= now:
+                return False
+
+            return outside_reason
+
+        if env is not None:
+            return _evaluate(env)
+
+        with cls.pool.cursor() as cr:
+            new_env = api.Environment(cr, SUPERUSER_ID, {})
+            return _evaluate(new_env)
+
+    @classmethod
+    def _soc_check_work_hours_access(cls, uid, env=None):
+        return not bool(cls._soc_get_work_hours_denial_reason(uid, env=env))
 
     @classmethod
     def _soc_check_network_access(cls, uid, ip, env=None):
@@ -135,13 +326,16 @@ class ResUsers(models.Model):
             if str(enforce).lower() not in ("1", "true", "yes"):
                 return True
 
+            user = target_env["res.users"].sudo().browse(uid).exists()
+            if user and user.share:
+                return True
+
             company_nets = target_env["ir.config_parameter"].sudo().get_param(
                 "security_soc_dashboard.company_networks", ""
             )
             if cls._soc_ip_in_list(ip, company_nets):
                 return True
 
-            user = target_env["res.users"].sudo().browse(uid).exists()
             if user and user.soc_temp_remote_access and user.soc_allowed_remote_ip:
                 now = fields.Datetime.now()
                 not_expired = not user.soc_remote_access_until or user.soc_remote_access_until >= now
