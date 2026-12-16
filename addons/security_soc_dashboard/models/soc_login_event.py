@@ -8,8 +8,8 @@ from markupsafe import escape
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
-from odoo.modules.module import get_module_resource
 from odoo.tools import config
+from odoo.tools.misc import file_path
 
 try:
     import geoip2.database
@@ -386,9 +386,10 @@ class SocLoginEvent(models.Model):
 
     @classmethod
     def _soc_get_mmdb_path(cls):
-        module_db = get_module_resource("security_soc_dashboard", "data", "GeoLite2-Country.mmdb")
-        if module_db and os.path.isfile(module_db):
-            return module_db
+        try:
+            return file_path("security_soc_dashboard/data/GeoLite2-Country.mmdb")
+        except FileNotFoundError:
+            pass
         system_db = config.get("geoip_database") or "/usr/share/GeoIP/GeoLite2-Country.mmdb"
         if system_db and os.path.isfile(system_db):
             return system_db

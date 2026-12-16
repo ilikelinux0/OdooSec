@@ -58,7 +58,7 @@ class SocWorkSession(models.Model):
         index=True,
     )
 
-    soc_overtime_status = fields.Selection( 
+    soc_overtime_status = fields.Selection(
         [
             ("off", "Off"),
             ("active", "Active"),

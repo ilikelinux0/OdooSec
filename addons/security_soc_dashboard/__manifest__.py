@@ -1,6 +1,6 @@
 {
     "name": "Security Operations Dashboard",
-    "version": "17.0.1.2.0",
+    "version": "17.0.1.3.0",
     "summary": "Correlate Fail2ban bans, logins and audit logs on one screen",
     "description": """
 Presentation and analytics layer. Puts external threats (Fail2ban bans) next to
@@ -14,7 +14,6 @@ from a new address, or a burst of deletions on sensitive models.
     "data": [
         "security/soc_security.xml",
         "security/ir.model.access.csv",
-        "data/soc_config_data.xml",
         "data/ir_cron.xml",
         "views/fail2ban_ban_views.xml",
         "views/soc_login_event_views.xml",

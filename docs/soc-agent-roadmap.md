@@ -1,6 +1,6 @@
 # SOC Agent — What's Done and What's Next
 
-Module: `security_soc_dashboard` 17.0.1.2.0 · Branch: `feature/soc-agent-chat` · Updated: 2026-12-12
+Module: `security_soc_dashboard` 17.0.1.3.0 · Branch: `feature/soc-agent-chat` · Updated: 2026-12-16
 
 Design spec: `docs/superpowers/specs/2026-12-11-soc-agent-chat-design.md`
 

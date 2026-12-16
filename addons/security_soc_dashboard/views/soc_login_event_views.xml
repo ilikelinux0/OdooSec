@@ -204,7 +204,6 @@
             </search>
         </field>
     </record>
-            
 
     <record id="action_soc_login_event" model="ir.actions.act_window">
         <field name="name">Logins</field>

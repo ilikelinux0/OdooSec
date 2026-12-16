@@ -1,3 +1,38 @@
+# Security Operations Dashboard (`security_soc_dashboard`) — v17.0.1.3.0
+
+## Summary of Changes
+
+Adds the SOC Agent, work hours and overtime control with work sessions, log retention, and a round of
+security and correctness fixes across both modules.
+
+### New
+- **SOC Agent:** chat panel on the dashboard (Google Gemini) with read-only investigation tools, an account
+  timeline, a login baseline check and "Ask the agent" buttons on alerts, login events and bans. Actions
+  (block IP, acknowledge/close alerts, revoke remote access, sync and correlate) are only proposed; a SOC
+  Manager approves or rejects them in **Security > Agent Proposals**.
+- **Work hours, overtime and work sessions** (by Humam ZRDALI): logins and active sessions outside the
+  configured hours or at weekends are blocked unless overtime is approved; idle sessions close
+  automatically; **Security > Work Session** shows worked and overtime hours.
+- **Log retention** (by Humam ZRDALI): daily purge of old login events, closed work sessions and audit logs.
+
+### Fixes
+- Fresh installs set their default parameters from a post-install hook. The noupdate XML records are gone:
+  one clashed with an existing parameter and stopped the module from updating.
+- Fail2ban bridge reads and helper calls check the Fail2ban viewer/manager groups; jail names are validated.
+- Network access: portal users are exempt, IPv4-mapped IPv6 addresses match, remote access needs an
+  allowed IP, and the remote status filters always reflect the current time.
+- Correlation: no concurrent runs, blocked logins no longer raise login alerts, mass deletion captures the
+  whole burst.
+- SOC Managers without Access Rights can only change remote access and overtime fields on other users.
+
+### Upgrade notes
+- Work hours are **enforced by default** with timezone **UTC** (09:00–17:30, weekends blocked). Set the
+  timezone and hours in **Security > Settings** right after upgrading, or turn enforcement off.
+  System administrators and SOC Managers are exempt.
+- The SOC Agent sends questions and the security data it reads to Google; keep it to lab data.
+
+---
+
 # Security Operations Dashboard (`security_soc_dashboard`) — v17.0.1.1.0
 
 ## Summary of Changes

@@ -22,6 +22,8 @@ on a single Security Operations dashboard.
                                                          │   ir.http / res.users (network & remote pass) │
                                                          │   soc.alert        (correlation cron, 5 min)  │
                                                          │   soc.dashboard    (one per analyst)          │
+                                                         │   soc.work.session (work hours & overtime)    │
+                                                         │   soc.agent.*      (AI chat & approvals)      │
                                                          └──────────────────────────────────────────────┘
 ```
 
@@ -143,10 +145,32 @@ Then in Odoo:
    **Never ban**, preview, and apply.
 4. **Security > Settings**: configure company network enforcement, allowed
    office CIDR ranges (remove `127.0.0.1,172.16.0.0/12` behind a reverse proxy
-   with `proxy_mode = True`), notification cooldown, Fail2ban jail, and
-   correlation thresholds.
+   with `proxy_mode = True`), notification cooldown, Fail2ban jail,
+   correlation thresholds, work hours and overtime, log retention, and the
+   SOC Agent.
 5. **Security > Remote Access**: grant time-limited IP-scoped remote passes to
    internal employees when needed (portal users are exempt).
+
+## SOC dashboard features
+
+- **Network access control:** logins from outside the company networks are
+  blocked and logged; SOC Managers grant time-limited, IP-scoped remote passes
+  (**Security > Remote Access**). Portal users are exempt.
+- **Work hours, overtime and work sessions** (**Security > Work Session**):
+  employees outside the configured hours or at weekends are logged out unless a
+  manager approved overtime; each session records login, last activity, logout
+  and worked/overtime hours. Enforced by default with the timezone set to UTC:
+  set the timezone and hours in **Security > Settings** after installing.
+  System administrators and SOC Managers are exempt.
+- **Log retention:** a daily job deletes login events, closed work sessions and
+  audit log entries older than the configured number of days (0 = keep forever).
+- **SOC Agent** (lab use): a chat panel on the dashboard backed by Google
+  Gemini. It investigates with read-only tools (alerts, logins, bans, audit
+  logs, account timeline, "is this login unusual?") and can only *propose*
+  actions such as blocking an IP; a SOC Manager approves or rejects each one.
+  "Ask the agent" buttons on alerts, login events and bans open it with a
+  question ready. On the free tier Google may use the data sent, so keep it to
+  lab data. Roadmap: `docs/soc-agent-roadmap.md`.
 
 ## Correlation rules
 
