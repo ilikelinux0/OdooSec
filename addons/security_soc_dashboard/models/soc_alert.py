@@ -18,9 +18,10 @@ from collections import defaultdict
 from datetime import timedelta
 
 from odoo import Command, _, api, fields, models
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 
 _logger = logging.getLogger(__name__)
+CORRELATE_LOCK_ID = 46_206_002  # advisory lock; distinct from fail2ban_logger's 46_206_001
 
 PARAM = "security_soc_dashboard."
 DEFAULT_SENSITIVE_MODELS = (
@@ -104,7 +105,9 @@ class SocAlert(models.Model):
         return True
 
     def action_close(self):
-        self.write({"state": "closed", "handled_by_id": self.env.uid, "handled_at": fields.Datetime.now()})
+        self.filtered(lambda a: a.state != "closed").write({
+            "state": "closed", "handled_by_id": self.env.uid, "handled_at": fields.Datetime.now(),
+        })
         return True
 
     def action_reopen(self):
@@ -119,6 +122,8 @@ class SocAlert(models.Model):
             self.env["ir.config_parameter"].sudo().get_param(PARAM + "block_jail", "odoo-login")
         )
         ips = sorted({alert.ip for alert in self if alert.ip})
+        if not ips:
+            raise UserError(_("None of the selected alerts have an IP address to block."))
         for ip in ips:
             bridge.run_helper("ban", jail, bridge.normalize_ip(ip))
         return {
@@ -146,7 +151,14 @@ class SocAlert(models.Model):
     # Correlation engine
     # ------------------------------------------------------------------
     @api.model
-    def _cron_correlate(self):
+    def _cron_correlate(self, sync_first=False):
+        cr = self.env.cr
+        cr.execute("SELECT pg_try_advisory_xact_lock(%s)", (CORRELATE_LOCK_ID,))
+        if not cr.fetchone()[0]:
+            _logger.info("SOC correlation already running in another transaction; skipping.")
+            return 0
+        if sync_first:
+            self.env["fail2ban.ban"].sudo()._cron_sync(raise_errors=False)
         Alert = self.sudo()
         created = Alert._rule_suspicious_logins()
         created += Alert._rule_mass_deletion()
@@ -174,6 +186,8 @@ class SocAlert(models.Model):
         new_ip_days = self._param_int("new_ip_lookback_days", 30)
         created = 0
         for event in events:
+            if event.status != "allowed":
+                continue
             window = [("banned_at", ">=", event.event_time - timedelta(days=ban_days)),
                       ("banned_at", "<=", event.event_time)]
             if event.ip:
@@ -198,12 +212,13 @@ class SocAlert(models.Model):
                 }):
                     created += 1
 
-            if event.login and event.ip:
+            if event.login and event.ip and event.user_id:
                 candidates = Ban.search([("targeted_logins", "ilike", event.login)] + window)
                 targeted = candidates.filtered(lambda b: event.login.lower() in b._targeted_login_set())
                 seen_before = Login.search_count([
                     ("user_id", "=", event.user_id.id),
                     ("ip", "=", event.ip),
+                    ("status", "=", "allowed"),
                     ("event_time", ">=", event.event_time - timedelta(days=new_ip_days)),
                     ("id", "<", event.id),
                 ], limit=1)
@@ -235,7 +250,7 @@ class SocAlert(models.Model):
         Log = self.env["auditlog.log"].sudo()
         threshold = self._param_int("mass_delete_threshold", 20)
         window = timedelta(minutes=self._param_int("mass_delete_window_minutes", 10))
-        since = fields.Datetime.now() - timedelta(hours=1)
+        since = fields.Datetime.now() - max(timedelta(hours=1), window)
         logs = Log.search(
             [("method", "=", "unlink"), ("create_date", ">=", since),
              ("model_id", "in", self._sensitive_model_ids())],
@@ -246,14 +261,23 @@ class SocAlert(models.Model):
             by_user[log.user_id].append(log)
 
         created = 0
+        window_minutes = int(window.total_seconds() // 60)
         for user, user_logs in by_user.items():
             start = 0
-            for end in range(len(user_logs)):
+            end = 0
+            while end < len(user_logs):
                 while user_logs[end].create_date - user_logs[start].create_date > window:
                     start += 1
                 if end - start + 1 < threshold:
+                    end += 1
                     continue
-                burst = Log.browse([log.id for log in user_logs[start:end + 1]])
+                burst_end = end
+                while (
+                    burst_end + 1 < len(user_logs)
+                    and user_logs[burst_end + 1].create_date - user_logs[start].create_date <= window
+                ):
+                    burst_end += 1
+                burst = Log.browse([log.id for log in user_logs[start:burst_end + 1]])
                 first = user_logs[start]
                 ongoing = self.search([
                     ("rule", "=", "mass_deletion"), ("user_id", "=", user.id), ("state", "!=", "closed"),
@@ -261,20 +285,28 @@ class SocAlert(models.Model):
                 ], limit=1)
                 if ongoing:
                     ongoing.audit_log_ids = [Command.link(log_id) for log_id in burst.ids]
+                    all_logs = ongoing.audit_log_ids
+                    ongoing.write({
+                        "name": _("%(user)s deleted %(count)s sensitive records within %(minutes)s minutes",
+                                  user=user.display_name or _("Unknown user"), count=len(all_logs),
+                                  minutes=window_minutes),
+                        "description": _("Models affected: %s", ", ".join(sorted(set(all_logs.mapped("model_id.model"))))),
+                    })
                 elif self._create_once({
                     "dedup_key": f"mass_deletion:{user.id}:{first.id}",
                     "rule": "mass_deletion",
                     "severity": "high",
                     "name": _("%(user)s deleted %(count)s sensitive records within %(minutes)s minutes",
                               user=user.display_name or _("Unknown user"), count=len(burst),
-                              minutes=int(window.total_seconds() // 60)),
+                              minutes=window_minutes),
                     "event_time": first.create_date,
                     "user_id": user.id,
                     "audit_log_ids": [Command.set(burst.ids)],
                     "description": _("Models affected: %s", ", ".join(sorted(set(burst.mapped("model_id.model"))))),
                 }):
                     created += 1
-                start = end + 1
+                start = burst_end + 1
+                end = start
         return created
 
     @api.model

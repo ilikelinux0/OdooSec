@@ -10,8 +10,13 @@ setInterval(() => {
     if (!dashboard) {
         return;
     }
-    // Pause auto-refresh while a modal popup or dropdown menu is open
-    if (document.querySelector(".modal.show, .o-dropdown--menu, .dropdown-menu.show")) {
+    // Pause auto-refresh while a modal popup, dropdown menu, or Owl popover is open
+    if (document.querySelector(".modal.show, .o-dropdown--menu, .dropdown-menu.show, .o_popover")) {
+        return;
+    }
+    // Pause while the user is selecting text (e.g. copying an IP address)
+    const selection = window.getSelection ? window.getSelection() : null;
+    if (selection && selection.toString().trim()) {
         return;
     }
     // Pause while someone is typing to the SOC Agent or waiting for its answer

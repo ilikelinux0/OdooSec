@@ -1,13 +1,16 @@
 import json
+import logging
 import os
 import sqlite3
 import tempfile
 import time
 from unittest.mock import patch
 
-from odoo.exceptions import ValidationError
-from odoo.tests.common import TransactionCase, tagged
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tests.common import TransactionCase, new_test_user, tagged
 from odoo.tools import config
+
+from ..log_hardening import EscapeControlCharacters
 
 SCHEMA = """
 CREATE TABLE jails(name TEXT NOT NULL UNIQUE, enabled INTEGER NOT NULL DEFAULT 1);
@@ -77,3 +80,71 @@ class TestFail2banImport(TransactionCase):
         wizard = self.env["fail2ban.config.wizard"].create({})
         with self.assertRaises(ValidationError):
             wizard.write({"ignore_ips": "10.0.0.0/8; rm -rf /"})
+
+    def test_repeat_ban_keeps_only_latest_active(self):
+        now = int(time.time())
+        self._add_ban("sshd", "203.0.113.50", now - 300, bantime=600, active=True)
+        Ban = self.env["fail2ban.ban"]
+        Ban._cron_sync(raise_errors=True)
+        old_ban = Ban.search([("ip", "=", "203.0.113.50")])
+        self.assertTrue(old_ban.is_active)
+
+        # Second ban for the same (jail, ip) arrives while the first was still marked active.
+        self._add_ban("sshd", "203.0.113.50", now - 5, bantime=1200, active=True)
+        Ban._cron_sync(raise_errors=True)
+        old_ban.invalidate_recordset()
+        bans = Ban.search([("ip", "=", "203.0.113.50")], order="banned_ts asc")
+        self.assertEqual(len(bans), 2)
+        self.assertFalse(bans[0].is_active, "older ban record must be deactivated")
+        self.assertTrue(bans[1].is_active, "latest ban record must stay active")
+
+    def test_bridge_and_sync_access_control(self):
+        plain_user = new_test_user(self.env, login="f2b_plain", groups="base.group_user")
+        viewer = new_test_user(
+            self.env, login="f2b_viewer",
+            groups="base.group_user,fail2ban_logger.group_fail2ban_viewer",
+        )
+        bridge_plain = self.env["fail2ban.bridge"].with_user(plain_user)
+        with self.assertRaises(AccessError):
+            bridge_plain.run_helper("status")
+        with self.assertRaises(AccessError):
+            bridge_plain.fetch_bans()
+        with self.assertRaises(AccessError):
+            bridge_plain.fetch_active_bans()
+        with self.assertRaises(AccessError):
+            self.env["fail2ban.ban"].with_user(plain_user).action_sync_now()
+
+        bridge_viewer = self.env["fail2ban.bridge"].with_user(viewer)
+        with self.assertRaises(AccessError):
+            bridge_viewer.run_helper("status")
+        self.assertEqual(bridge_viewer.fetch_bans(), [])
+
+        with self.assertRaises(UserError):
+            self.env["fail2ban.bridge"].check_jail("-leading-dash")
+
+    def test_wizard_persists_applied_config_and_deduplicates_loopback(self):
+        self.env.user.groups_id |= self.env.ref("fail2ban_logger.group_fail2ban_manager")
+        wizard = self.env["fail2ban.config.wizard"].create({
+            "protect_ssh": False,
+            "max_retry": 3,
+            "ban_time_minutes": 120,
+            "ignore_ips": "127.0.0.1/8, ::1, 10.10.0.0/16, 10.10.0.0/16",
+        })
+        self.assertEqual(wizard._ignore_networks(), ["10.10.0.0/16"])
+        with patch.object(type(self.env["fail2ban.bridge"]), "run_helper", return_value="ok"):
+            wizard.action_apply()
+        reopened = self.env["fail2ban.config.wizard"].create({})
+        self.assertFalse(reopened.protect_ssh)
+        self.assertEqual(reopened.max_retry, 3)
+        self.assertEqual(reopened.ban_time_minutes, 120)
+        self.assertEqual(reopened.ignore_ips, "127.0.0.1/8, ::1, 10.10.0.0/16, 10.10.0.0/16")
+
+    def test_log_hardening_escapes_tuple_and_dict_args(self):
+        flt = EscapeControlCharacters()
+        rec_tuple = logging.LogRecord("test", logging.INFO, "", 0, "login:%s", ("a\nb",), None)
+        flt.filter(rec_tuple)
+        self.assertEqual(rec_tuple.args, ("a\\x0ab",))
+
+        rec_dict = logging.LogRecord("test", logging.INFO, "", 0, "login:%(u)s", {"u": "x\ry"}, None)
+        flt.filter(rec_dict)
+        self.assertEqual(rec_dict.args, {"u": "x\\x0dy"})

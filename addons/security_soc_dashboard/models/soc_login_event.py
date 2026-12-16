@@ -2,6 +2,7 @@ from datetime import timedelta
 import ipaddress
 import logging
 import os
+import threading
 
 from markupsafe import escape
 
@@ -17,6 +18,8 @@ except ImportError:
     geoip2 = None
 
 _logger = logging.getLogger(__name__)
+_geoip_lock = threading.Lock()
+_geoip_cache = {"path": None, "mtime": None, "reader": None}
 
 
 class SocLoginEvent(models.Model):
@@ -184,6 +187,7 @@ class SocLoginEvent(models.Model):
 
             event.client_summary = f"{os_name} · {browser_name}"
 
+    @api.depends("ip", "login", "user_id", "event_time")
     def _compute_correlation_context(self):
         LoginEvent = self.env["soc.login.event"].sudo()
         Ban = self.env["fail2ban.ban"].sudo()
@@ -194,7 +198,11 @@ class SocLoginEvent(models.Model):
             window_start = anchor - timedelta(hours=24)
 
             if event.ip:
-                ip_domain = [("ip", "=", event.ip), ("event_time", ">=", window_start)]
+                ip_domain = [
+                    ("ip", "=", event.ip),
+                    ("event_time", ">=", window_start),
+                    ("event_time", "<=", anchor),
+                ]
                 event.recent_ip_attempts_24h = LoginEvent.search_count(ip_domain)
                 event.recent_ip_blocked_24h = LoginEvent.search_count(ip_domain + [("status", "=", "blocked")])
                 event.related_ban_ids = Ban.search([("ip", "=", event.ip)], order="banned_at desc, id desc", limit=25)
@@ -207,6 +215,7 @@ class SocLoginEvent(models.Model):
                 event.recent_user_attempts_24h = LoginEvent.search_count([
                     ("login", "=", event.login),
                     ("event_time", ">=", window_start),
+                    ("event_time", "<=", anchor),
                 ])
             else:
                 event.recent_user_attempts_24h = 0
@@ -219,7 +228,11 @@ class SocLoginEvent(models.Model):
                 or_clauses.append(("login", "=", event.login))
 
             if or_clauses:
-                rel_domain = [("id", "!=", event.id), ("event_time", ">=", window_start)]
+                rel_domain = [
+                    ("id", "!=", event.id),
+                    ("event_time", ">=", window_start),
+                    ("event_time", "<=", anchor),
+                ]
                 if len(or_clauses) == 2:
                     rel_domain += ["|", or_clauses[0], or_clauses[1]]
                 else:
@@ -260,11 +273,13 @@ class SocLoginEvent(models.Model):
 
     def _soc_notify_managers_with_cooldown(self):
         self.ensure_one()
-        cooldown_minutes = int(
-            self.env["ir.config_parameter"].sudo().get_param(
-                "security_soc_dashboard.notification_cooldown_minutes", "60"
-            ) or 0
+        raw_cooldown = self.env["ir.config_parameter"].sudo().get_param(
+            "security_soc_dashboard.notification_cooldown_minutes", "60"
         )
+        try:
+            cooldown_minutes = int(raw_cooldown) if raw_cooldown not in (False, None, "") else 60
+        except (TypeError, ValueError):
+            cooldown_minutes = 60
         if cooldown_minutes > 0:
             cutoff = fields.Datetime.now() - timedelta(minutes=cooldown_minutes)
             recent_same_pair = self.search_count([
@@ -349,25 +364,10 @@ class SocLoginEvent(models.Model):
             raise UserError(
                 _("No internal user account is linked to login '%s'.") % (self.login or _("Unknown"))
             )
-
-        if self.env.user.has_group("security_soc_dashboard.group_soc_manager"):
-            vals = {}
-            if self.ip:
-                try:
-                    self.env["res.users"]._soc_validate_ip_list(self.ip)
-                    vals["soc_allowed_remote_ip"] = self.ip
-                except Exception:
-                    pass
-            now = fields.Datetime.now()
-            is_currently_active = (
-                self.user_id.soc_temp_remote_access
-                and (not self.user_id.soc_remote_access_until or self.user_id.soc_remote_access_until >= now)
+        if self.user_id.sudo().share:
+            raise UserError(
+                _("Portal user '%s' is exempt from company network restrictions.") % (self.login or self.user_id.name)
             )
-            if not is_currently_active:
-                vals["soc_temp_remote_access"] = False
-                vals["soc_remote_access_until"] = False
-            if vals:
-                self.user_id.sudo().write(vals)
 
         tree_view = self.env.ref("security_soc_dashboard.view_users_remote_access_tree", raise_if_not_found=False)
         return {
@@ -391,11 +391,43 @@ class SocLoginEvent(models.Model):
         return False
 
     @classmethod
+    def _soc_get_geoip_reader(cls):
+        db_path = cls._soc_get_mmdb_path()
+        if not db_path:
+            return None
+        try:
+            mtime = os.path.getmtime(db_path)
+        except OSError:
+            return None
+        with _geoip_lock:
+            if (
+                _geoip_cache["reader"] is not None
+                and _geoip_cache["path"] == db_path
+                and _geoip_cache["mtime"] == mtime
+            ):
+                return _geoip_cache["reader"]
+            old_reader = _geoip_cache["reader"]
+            try:
+                reader = geoip2.database.Reader(db_path)
+            except Exception:
+                _logger.debug("SOC: failed to open GeoIP database %s", db_path, exc_info=True)
+                return None
+            _geoip_cache.update(path=db_path, mtime=mtime, reader=reader)
+            if old_reader is not None:
+                try:
+                    old_reader.close()
+                except Exception:
+                    pass
+            return reader
+
+    @classmethod
     def _soc_resolve_country(cls, ip_str):
         if not ip_str:
             return "Unknown"
         try:
             ip_obj = ipaddress.ip_address(ip_str.strip())
+            if getattr(ip_obj, "ipv4_mapped", None):
+                ip_obj = ip_obj.ipv4_mapped
         except ValueError:
             return "Unknown"
 
@@ -405,14 +437,13 @@ class SocLoginEvent(models.Model):
         if geoip2 is None:
             return "Unknown"
 
-        db_path = cls._soc_get_mmdb_path()
-        if not db_path:
+        reader = cls._soc_get_geoip_reader()
+        if reader is None:
             return "Unknown"
 
         try:
-            with geoip2.database.Reader(db_path) as reader:
-                response = reader.country(str(ip_obj))
-                return response.country.name or response.registered_country.name or "Unknown"
+            response = reader.country(str(ip_obj))
+            return response.country.name or response.registered_country.name or "Unknown"
         except geoip2.errors.AddressNotFoundError:
             return "Unknown"
         except Exception:

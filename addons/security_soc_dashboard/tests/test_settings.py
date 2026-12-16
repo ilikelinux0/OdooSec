@@ -1,5 +1,5 @@
 from odoo.exceptions import ValidationError
-from odoo.tests.common import TransactionCase, tagged
+from odoo.tests.common import TransactionCase, new_test_user, tagged
 
 PARAM = "security_soc_dashboard."
 
@@ -37,3 +37,31 @@ class TestSocSettings(TransactionCase):
     def test_blank_sensitive_models_rejected(self):
         with self.assertRaises(ValidationError):
             self._settings(soc_sensitive_models="")
+
+    def test_invalid_jail_name_rejected(self):
+        with self.assertRaises(ValidationError):
+            self._settings(soc_block_jail="bad jail; rm")
+        with self.assertRaises(ValidationError):
+            self._settings(soc_block_jail="-invalid")
+
+    def test_create_without_execute_does_not_persist_settings(self):
+        ICP = self.env["ir.config_parameter"].sudo()
+        ICP.set_param(PARAM + "notification_cooldown_minutes", "45")
+        self._settings(soc_notification_cooldown_minutes=15)
+        self.assertEqual(
+            ICP.get_param(PARAM + "notification_cooldown_minutes"),
+            "45",
+            "Discarded settings record must not overwrite ir.config_parameter",
+        )
+
+    def test_system_admin_in_soc_manager_can_read_other_config_params(self):
+        admin_user = new_test_user(
+            self.env,
+            login="sys_and_soc_admin",
+            groups="base.group_system,security_soc_dashboard.group_soc_manager",
+        )
+        self.env["ir.config_parameter"].sudo().set_param("test.non_soc_param", "hello")
+        found = self.env["ir.config_parameter"].with_user(admin_user).search([
+            ("key", "=", "test.non_soc_param"),
+        ])
+        self.assertEqual(found.value, "hello")

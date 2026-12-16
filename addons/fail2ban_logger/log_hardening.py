@@ -7,9 +7,6 @@ client can write a complete fake "Login failed ... from <victim IP>" line,
 and Fail2ban would ban the victim. This filter escapes control characters in
 the arguments of every record emitted by the res.users logger, so each login
 attempt stays on exactly one line.
-
-Verify on your Odoo version whether this is needed (send a login containing
-%0a and look at the log) - if it is, that's worth a line in your report.
 """
 import logging
 import re
@@ -30,6 +27,8 @@ class EscapeControlCharacters(logging.Filter):
     def filter(self, record):
         if isinstance(record.args, tuple):
             record.args = tuple(_escape(arg) for arg in record.args)
+        elif isinstance(record.args, dict):
+            record.args = {k: _escape(v) for k, v in record.args.items()}
         return True
 
 

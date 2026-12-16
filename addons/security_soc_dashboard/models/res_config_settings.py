@@ -1,5 +1,5 @@
 from odoo import _, api, fields, models
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 from odoo.http import request
 
 
@@ -155,8 +155,13 @@ class ResConfigSettings(models.TransientModel):
                 raise ValidationError(_("Mass Deletion Time Window (Minutes) must be at least 1."))
             # Blank values are stored verbatim (not dropped to defaults), so an empty jail
             # would break "Block IP" and an empty model list would silently disable monitoring.
-            if not (rec.soc_block_jail or "").strip():
+            jail = (rec.soc_block_jail or "").strip()
+            if not jail:
                 raise ValidationError(_("Fail2ban Jail Name cannot be empty."))
+            try:
+                self.env["fail2ban.bridge"].check_jail(jail)
+            except UserError as err:
+                raise ValidationError(str(err)) from None
             if not (rec.soc_sensitive_models or "").strip():
                 raise ValidationError(_("Monitored Sensitive Models cannot be empty."))
             if not (rec.soc_agent_model or "").strip():
@@ -170,16 +175,19 @@ class ResConfigSettings(models.TransientModel):
                 self.env["res.users"]._soc_validate_ip_list(rec.soc_company_networks)
 
             ip = request.httprequest.remote_addr if (request and request.httprequest) else False
-            if rec.soc_enforce_company_network and ip:
+            if not self.env.su and rec.soc_enforce_company_network and ip:
                 Users = self.env["res.users"]
                 in_company = Users._soc_ip_in_list(ip, rec.soc_company_networks)
-                user = self.env.user
+                user = self.env.user.sudo()
                 now = fields.Datetime.now()
                 in_remote = (
-                    user.soc_temp_remote_access
-                    and user.soc_allowed_remote_ip
-                    and (not user.soc_remote_access_until or user.soc_remote_access_until >= now)
-                    and Users._soc_ip_in_list(ip, user.soc_allowed_remote_ip)
+                    user.share
+                    or (
+                        user.soc_temp_remote_access
+                        and user.soc_allowed_remote_ip
+                        and (not user.soc_remote_access_until or user.soc_remote_access_until >= now)
+                        and Users._soc_ip_in_list(ip, user.soc_allowed_remote_ip)
+                    )
                 )
                 if not in_company and not in_remote:
                     raise ValidationError(
@@ -258,20 +266,14 @@ class ResConfigSettings(models.TransientModel):
             ICP.set_param("security_soc_dashboard.agent_api_key", (rec.soc_agent_api_key or "").strip())
             ICP.set_param("security_soc_dashboard.agent_model", (rec.soc_agent_model or "").strip())
 
-    @api.model_create_multi
-    def create(self, vals_list):
-        records = super().create(vals_list)
-        records._sync_soc_params_to_icp()
-        return records
-
-    def write(self, vals):
-        res = super().write(vals)
-        self._sync_soc_params_to_icp()
-        return res
-
     def set_values(self):
         res = super().set_values()
-        self._sync_soc_params_to_icp()
+        if (
+            self.env.su
+            or self.env.user.has_group("security_soc_dashboard.group_soc_manager")
+            or self.env.user.has_group("base.group_system")
+        ):
+            self._sync_soc_params_to_icp()
         return res
 
 

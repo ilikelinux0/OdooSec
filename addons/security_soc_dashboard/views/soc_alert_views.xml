@@ -90,7 +90,12 @@
                                     <field name="event_time"/>
                                     <field name="user_id"/>
                                     <field name="ip"/>
-                                    <field name="user_agent"/>
+                                    <field name="country"/>
+                                    <field name="status" widget="badge"
+                                           decoration-success="status == 'allowed'"
+                                           decoration-danger="status == 'blocked'"/>
+                                    <field name="reason"/>
+                                    <field name="user_agent" optional="hide"/>
                                 </tree>
                             </field>
                         </page>

@@ -10,7 +10,7 @@ import re
 import subprocess
 
 from odoo import _, api, models
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 from odoo.tools import config
 
 from ..lib import f2b_sqlite
@@ -20,8 +20,10 @@ _logger = logging.getLogger(__name__)
 DEFAULT_DB_PATH = "/var/lib/fail2ban/fail2ban.sqlite3"
 DEFAULT_HELPER_PATH = "/usr/local/bin/odoo-f2b-helper"
 SUDO = "/usr/bin/sudo"
-JAIL_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+JAIL_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 HELPER_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8"}
+VIEWER_GROUP = "fail2ban_logger.group_fail2ban_viewer"
+MANAGER_GROUP = "fail2ban_logger.group_fail2ban_manager"
 
 
 class Fail2banBridge(models.AbstractModel):
@@ -38,13 +40,26 @@ class Fail2banBridge(models.AbstractModel):
     def _helper_path(self):
         return config.get("fail2ban_helper_path") or DEFAULT_HELPER_PATH
 
+    # ---- access checks ---------------------------------------------------
+    @api.model
+    def _check_viewer(self):
+        if not self.env.su and not self.env.user.has_group(VIEWER_GROUP):
+            raise AccessError(_("Only Fail2ban viewers can read Fail2ban data."))
+
+    @api.model
+    def _check_manager(self):
+        if not self.env.su and not self.env.user.has_group(MANAGER_GROUP):
+            raise AccessError(_("Only Fail2ban managers can run Fail2ban actions."))
+
     # ---- reading ---------------------------------------------------------
     @api.model
     def fetch_bans(self, since_ts=0, limit=5000):
+        self._check_viewer()
         return f2b_sqlite.run_query(self._db_path(), f2b_sqlite.read_bans, since_ts, limit)
 
     @api.model
     def fetch_active_bans(self, now_ts=None):
+        self._check_viewer()
         return f2b_sqlite.run_query(self._db_path(), f2b_sqlite.read_active, now_ts)
 
     # ---- validation (the helper validates again; this is defence in depth)
@@ -64,6 +79,7 @@ class Fail2banBridge(models.AbstractModel):
     # ---- privileged actions ---------------------------------------------
     @api.model
     def run_helper(self, *args, timeout=90):
+        self._check_manager()
         for arg in args:
             if not isinstance(arg, str) or "\x00" in arg or len(arg) > 1024:
                 raise UserError(_("Refusing to pass an invalid argument to the Fail2ban helper."))

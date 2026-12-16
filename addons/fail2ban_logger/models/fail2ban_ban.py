@@ -10,6 +10,7 @@ from ..lib.f2b_sqlite import Fail2banDbError, ts_to_datetime
 _logger = logging.getLogger(__name__)
 
 WATERMARK_PARAM = "fail2ban_logger.last_ban_ts"
+VIEWER_GROUP = "fail2ban_logger.group_fail2ban_viewer"
 MANAGER_GROUP = "fail2ban_logger.group_fail2ban_manager"
 SYNC_LOCK_ID = 46_206_001  # arbitrary; only has to be unique among advisory locks
 
@@ -131,18 +132,24 @@ class Fail2banBan(models.Model):
                 ("expires_at", "<=", fields.Datetime.now()),
             ]).write({"is_active": False})
             return
-        current = Ban.search([("is_active", "=", True)])
-        current.filtered(lambda b: (b.jail, b.ip) not in active_pairs).write({"is_active": False})
-        already_marked = {(b.jail, b.ip) for b in current if (b.jail, b.ip) in active_pairs}
-        for jail, ip in active_pairs - already_marked:
-            Ban.search([("jail", "=", jail), ("ip", "=", ip)], order="banned_ts desc", limit=1).write(
-                {"is_active": True}
-            )
+        # Keep at most one active record (the latest ban) per active (jail, ip).
+        latest_active_ids = set()
+        for jail, ip in active_pairs:
+            latest = Ban.search([("jail", "=", jail), ("ip", "=", ip)], order="banned_ts desc, id desc", limit=1)
+            if latest:
+                latest_active_ids.add(latest.id)
+                if not latest.is_active:
+                    latest.write({"is_active": True})
+        stale = Ban.search([("is_active", "=", True), ("id", "not in", list(latest_active_ids))])
+        if stale:
+            stale.write({"is_active": False})
 
     # ------------------------------------------------------------------
     # Buttons
     # ------------------------------------------------------------------
     def action_sync_now(self):
+        if not self.env.su and not self.env.user.has_group(VIEWER_GROUP):
+            raise AccessError(_("Only Fail2ban viewers can import bans."))
         count = self.env["fail2ban.ban"]._cron_sync(raise_errors=True)
         return {
             "type": "ir.actions.client",

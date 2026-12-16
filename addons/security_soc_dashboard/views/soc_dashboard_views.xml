@@ -22,7 +22,7 @@
                         <button name="action_open_bans" type="object" class="oe_stat_button" icon="fa-shield">
                             <field name="kpi_bans" widget="statinfo" string="Bans"/>
                         </button>
-                        <button name="action_open_bans" type="object" class="oe_stat_button" icon="fa-globe">
+                        <button name="action_open_attacker_ips" type="object" class="oe_stat_button" icon="fa-globe">
                             <field name="kpi_attacker_ips" widget="statinfo" string="Attacker IPs"/>
                         </button>
                         <button name="action_open_sensitive_changes" type="object" class="oe_stat_button" icon="fa-pencil">

@@ -6,7 +6,7 @@ Run (from the repo root, with the docker-compose stack up):
 Never run this against a real database: it creates users, bans, logins and audit entries.
 Re-running adds a fresh batch (dedup keys keep alerts from doubling).
 """
-from datetime import timedelta
+from datetime import timedelta, timezone
 
 from odoo import fields
 
@@ -36,7 +36,7 @@ def ban(ip, jail, hours_ago, targets=(), failures=5, active=False):
         for t in targets
     ) or f"{when:%b %d %H:%M:%S} lab sshd[811]: Failed password for root from {ip} port 52144 ssh2"
     return Ban.create({
-        "ip": ip, "jail": jail, "banned_ts": int(when.timestamp()), "banned_at": when,
+        "ip": ip, "jail": jail, "banned_ts": int(when.replace(tzinfo=timezone.utc).timestamp()), "banned_at": when,
         "ban_duration": 3600, "failure_count": failures, "matched_lines": lines, "is_active": active,
     })
 

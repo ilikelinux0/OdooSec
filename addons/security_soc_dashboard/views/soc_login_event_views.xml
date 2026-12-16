@@ -78,7 +78,6 @@
                             <field name="reason"/>
                             <field name="ip"/>
                             <field name="country"/>
-                            <field name="ip_ban_count"/>
                             <field name="notified"/>
                         </group>
 
@@ -184,7 +183,19 @@
                 <filter string="Blocked" name="blocked" domain="[('status', '=', 'blocked')]"/>
                 <filter string="Outside Company Network" name="outside_network"
                         domain="[('reason', '=', 'outside_network')]"/>
+                <filter string="Invalid Credentials" name="invalid_credentials"
+                        domain="[('reason', '=', 'invalid_credentials')]"/>
                 <filter string="Allowed" name="allowed" domain="[('status', '=', 'allowed')]"/>
+                <separator/>
+                <filter name="filter_event_time" string="Event Date" date="event_time"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_user" string="User" context="{'group_by': 'user_id'}"/>
+                    <filter name="group_ip" string="IP address" context="{'group_by': 'ip'}"/>
+                    <filter name="group_country" string="Country" context="{'group_by': 'country'}"/>
+                    <filter name="group_status" string="Status" context="{'group_by': 'status'}"/>
+                    <filter name="group_reason" string="Reason" context="{'group_by': 'reason'}"/>
+                    <filter name="group_day" string="Day" context="{'group_by': 'event_time:day'}"/>
+                </group>
             </search>
         </field>
     </record>

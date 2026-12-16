@@ -1,9 +1,11 @@
 from collections import Counter
 from datetime import timedelta
 
-from markupsafe import Markup, escape
+from markupsafe import Markup
+from psycopg2 import IntegrityError
 
 from odoo import _, api, fields, models
+from odoo.exceptions import AccessError
 
 PERIODS = [("1", "Last 24 hours"), ("7", "Last 7 days"), ("30", "Last 30 days")]
 LIST_LIMIT = 80
@@ -80,7 +82,9 @@ class SocDashboard(models.Model):
             logins = Counter()
             for ban in Ban.search(ban_domain + [("targeted_logins", "!=", False)], limit=1000):
                 for login in (ban.targeted_logins or "").splitlines():
-                    logins[login] += 1
+                    cleaned = login.strip().lower()
+                    if cleaned:
+                        logins[cleaned] += 1
             dash.top_attackers_html = self._render_top_tables(per_ip[:10], logins.most_common(10))
 
     @api.model
@@ -108,7 +112,13 @@ class SocDashboard(models.Model):
     # ------------------------------------------------------------------
     @api.model
     def action_open_dashboard(self):
-        dashboard = self.search([("user_id", "=", self.env.uid)], limit=1) or self.create({})
+        dashboard = self.search([("user_id", "=", self.env.uid)], limit=1)
+        if not dashboard:
+            try:
+                with self.env.cr.savepoint():
+                    dashboard = self.create({})
+            except IntegrityError:
+                dashboard = self.search([("user_id", "=", self.env.uid)], limit=1)
         return {
             "type": "ir.actions.act_window",
             "name": _("Security Operations"),
@@ -123,8 +133,10 @@ class SocDashboard(models.Model):
         return True  # the button saves and re-reads the record, recomputing everything
 
     def action_sync_and_correlate(self):
+        if not self.env.su and not self.env.user.has_group("security_soc_dashboard.group_soc_manager"):
+            raise AccessError(_("Only SOC managers can run manual sync and correlation."))
         self.env["fail2ban.ban"]._cron_sync(raise_errors=True)
-        self.env["soc.alert"]._cron_correlate()
+        self.env["soc.alert"]._cron_correlate(sync_first=False)
         return True
 
     def _list_action(self, name, model, domain, context=None):
@@ -145,6 +157,14 @@ class SocDashboard(models.Model):
 
     def action_open_bans(self):
         return self._list_action(_("Bans"), "fail2ban.ban", [("banned_at", ">=", self._period_start())])
+
+    def action_open_attacker_ips(self):
+        return self._list_action(
+            _("Attacker IPs"),
+            "fail2ban.ban",
+            [("banned_at", ">=", self._period_start())],
+            context={"group_by": "ip"},
+        )
 
     def action_open_sensitive_changes(self):
         domain = [("create_date", ">=", self._period_start())] + self.env["soc.alert"]._sensitive_change_domain()
