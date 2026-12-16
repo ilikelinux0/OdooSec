@@ -89,7 +89,9 @@ is_allowed_jail() {
     return 1
 }
 
-is_loopback() { [[ $1 =~ ^127\. || $1 == ::1 || $1 == 0.0.0.0 ]]; }
+is_loopback() {
+    [[ $1 =~ ^127\. || $1 == 0.0.0.0 || $1 =~ ^[0:]+$ || $1 =~ ^[0:]+:0*1$ ]]
+}
 
 # ---- options ----------------------------------------------------------------
 OPT_ODOO=1 OPT_SSH=1 OPT_MAXRETRY=5 OPT_FINDTIME=600 OPT_BANTIME=3600 OPT_INCREMENT=1 OPT_IGNOREIP=""
@@ -117,7 +119,7 @@ parse_opts() {
                     validated+=("$entry")
                 done
                 # Only ever write what was validated, never the raw argument.
-                OPT_IGNOREIP=$(IFS=','; echo "${validated[*]}") ;;
+                OPT_IGNOREIP=$(IFS=','; echo "${validated[*]-}") ;;
             *) die "unknown option $(safe "$1")" ;;
         esac
         shift 2
@@ -147,7 +149,7 @@ render_jail() {
     local increment
     increment=$(bool_word "$OPT_INCREMENT")
     cat <<EOF_JAIL
-# Managed by odoo-f2b-helper on behalf of Odoo (requested by $CALLER).
+# Managed by odoo-f2b-helper on behalf of Odoo (requested by $(safe "$CALLER")).
 # Local edits are overwritten on the next apply.
 
 [sshd]
@@ -176,10 +178,10 @@ EOF_JAIL
 write_atomically() {   # write_atomically <target> <render-function>
     local target=$1 renderer=$2 tmp
     tmp=$(mktemp "${target}.tmp.XXXXXX")   # same directory -> atomic rename
-    "$renderer" > "$tmp"
-    chown root:root "$tmp"
-    chmod 0644 "$tmp"
-    mv -f -- "$tmp" "$target"
+    if ! { "$renderer" > "$tmp" && chown root:root "$tmp" && chmod 0644 "$tmp" && mv -f -- "$tmp" "$target"; }; then
+        rm -f -- "$tmp"
+        return 1
+    fi
 }
 
 backup() {             # backup <stamp>
