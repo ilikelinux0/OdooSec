@@ -105,8 +105,12 @@ class TestCorrelation(TransactionCase):
             alert.action_block_ip()
 
     def test_followup_activity_escalates_login_alert_to_critical(self):
-        self._ban("203.0.113.99", 10)
-        self.Login.create({"user_id": self.user.id, "login": self.user.login, "ip": "203.0.113.99"})
+        # auditlog create_date is the transaction start, so put the login (and the ban before it) earlier.
+        self._ban("203.0.113.99", 30)
+        self.Login.create({
+            "user_id": self.user.id, "login": self.user.login, "ip": "203.0.113.99",
+            "event_time": fields.Datetime.now() - timedelta(minutes=10),
+        })
         self.Alert._cron_correlate()
         alert = self.Alert.search([("rule", "=", "banned_ip_login"), ("ip", "=", "203.0.113.99")], limit=1)
         self.assertEqual(alert.severity, "high")

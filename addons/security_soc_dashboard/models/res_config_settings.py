@@ -1,3 +1,4 @@
+from odoo.addons.base.models.res_partner import _tz_get
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 from odoo.http import request
@@ -73,12 +74,79 @@ class ResConfigSettings(models.TransientModel):
         help="Gemini model id used by the SOC Agent, for example gemini-3.5-flash.",
     )
 
+    # Work Hours & Overtime Settings
+    soc_enforce_work_hours = fields.Boolean(
+        string="Enforce Work Hours & Overtime Cutoff",
+        default=True,
+        help="When enabled, non-admin employees are automatically logged out outside regular work hours or on weekends unless they have active overtime approval.",
+    )
+    soc_work_hours_timezone = fields.Selection(
+        selection="_soc_tz_get",
+        string="Work Hours Timezone",
+        default="UTC",
+        help="Timezone used across all employees and admins to evaluate Work Start Time, Work End Time, and Weekend Access.",
+    )
+    soc_work_start_time = fields.Float(
+        string="Work Start Time",
+        default=9.0,
+        help="Start of regular working hours in 24-hour HH:MM format (for example 09:00 for 9:00 AM). Access before this time requires overtime approval.",
+    )
+    soc_work_end_time = fields.Float(
+        string="Work End Time",
+        default=17.5,
+        help="End of regular working hours in 24-hour HH:MM format (for example 17:30 for 5:30 PM). Any time worked outside regular hours counts as overtime.",
+    )
+    soc_block_weekend_access = fields.Boolean(
+        string="Block Weekend Access (Sat & Sun)",
+        default=True,
+        help="When enabled, non-admin employees are blocked on Saturdays and Sundays unless overtime is approved, and all weekend work counts as overtime.",
+    )
+    soc_idle_timeout_minutes = fields.Integer(
+        string="Idle Session Timeout (Minutes)",
+        default=30,
+        help="Maximum minutes of inactivity before an employee's open work session is closed at their Last Active timestamp and they are logged out.",
+    )
+    soc_activity_check_interval_minutes = fields.Integer(
+        string="Activity Check Interval (Minutes)",
+        default=5,
+        help="Minimum minutes between database updates to an employee's Last Active timestamp while they are actively using Odoo.",
+    )
+    # Data Retention Settings (0 = disabled)
+    soc_login_event_retention_days = fields.Integer(
+        string="Login Events Retention (Days)",
+        default=90,
+        help="Automatically delete login event logs older than this many days. Set to 0 to disable automatic deletion.",
+    )
+    soc_work_session_retention_days = fields.Integer(
+        string="Work Sessions Retention (Days)",
+        default=180,
+        help="Automatically delete closed work session records older than this many days. Set to 0 to disable automatic deletion.",
+    )
+    soc_audit_log_retention_days = fields.Integer(
+        string="Audit Logs Retention (Days)",
+        default=365,
+        help="Automatically delete audit log entries older than this many days. Set to 0 to disable automatic deletion.",
+    )
+
+    @api.model
+    def _soc_tz_get(self):
+        return _tz_get(self)
+
     @staticmethod
     def _parse_int_param(raw_val, default):
         if raw_val in (False, None, ""):
             return default
         try:
             return int(raw_val)
+        except (TypeError, ValueError):
+            return default
+
+    @staticmethod
+    def _parse_float_param(raw_val, default):
+        if raw_val in (False, None, ""):
+            return default
+        try:
+            return float(raw_val)
         except (TypeError, ValueError):
             return default
 
@@ -99,6 +167,7 @@ class ResConfigSettings(models.TransientModel):
         block_jail = ICP.get_param("security_soc_dashboard.block_jail")
         sensitive_models = ICP.get_param("security_soc_dashboard.sensitive_models")
         agent_model = ICP.get_param("security_soc_dashboard.agent_model")
+        work_tz = ICP.get_param("security_soc_dashboard.work_hours_timezone")
 
         res.update(
             soc_enforce_company_network=self._parse_bool_param(
@@ -136,6 +205,34 @@ class ResConfigSettings(models.TransientModel):
             ),
             soc_agent_api_key=ICP.get_param("security_soc_dashboard.agent_api_key") or False,
             soc_agent_model="gemini-3.5-flash" if agent_model in (False, None) else agent_model,
+            soc_enforce_work_hours=self._parse_bool_param(
+                ICP.get_param("security_soc_dashboard.enforce_work_hours"), True
+            ),
+            soc_work_hours_timezone="UTC" if work_tz in (False, None, "") else work_tz,
+            soc_work_start_time=self._parse_float_param(
+                ICP.get_param("security_soc_dashboard.work_start_time"), 9.0
+            ),
+            soc_work_end_time=self._parse_float_param(
+                ICP.get_param("security_soc_dashboard.work_end_time"), 17.5
+            ),
+            soc_block_weekend_access=self._parse_bool_param(
+                ICP.get_param("security_soc_dashboard.block_weekend_access"), True
+            ),
+            soc_idle_timeout_minutes=self._parse_int_param(
+                ICP.get_param("security_soc_dashboard.idle_timeout_minutes"), 30
+            ),
+            soc_activity_check_interval_minutes=self._parse_int_param(
+                ICP.get_param("security_soc_dashboard.activity_check_interval_minutes"), 5
+            ),
+            soc_login_event_retention_days=self._parse_int_param(
+                ICP.get_param("security_soc_dashboard.login_event_retention_days"), 90
+            ),
+            soc_work_session_retention_days=self._parse_int_param(
+                ICP.get_param("security_soc_dashboard.work_session_retention_days"), 180
+            ),
+            soc_audit_log_retention_days=self._parse_int_param(
+                ICP.get_param("security_soc_dashboard.audit_log_retention_days"), 365
+            ),
         )
         return res
 
@@ -166,6 +263,20 @@ class ResConfigSettings(models.TransientModel):
                 raise ValidationError(_("Monitored Sensitive Models cannot be empty."))
             if not (rec.soc_agent_model or "").strip():
                 raise ValidationError(_("Gemini Model cannot be empty."))
+            if rec.soc_work_start_time < 0.0 or rec.soc_work_start_time >= 24.0:
+                raise ValidationError(_("Work Start Time must be between 00:00 and 23:59."))
+            if rec.soc_work_end_time <= 0.0 or rec.soc_work_end_time > 24.0:
+                raise ValidationError(_("Work End Time must be between 00:01 and 24:00."))
+            if rec.soc_work_start_time >= rec.soc_work_end_time:
+                raise ValidationError(_("Work Start Time must be earlier than Work End Time."))
+            if rec.soc_idle_timeout_minutes < 1:
+                raise ValidationError(_("Idle Session Timeout (Minutes) must be at least 1."))
+            if rec.soc_activity_check_interval_minutes < 1:
+                raise ValidationError(_("Activity Check Interval (Minutes) must be at least 1."))
+            if rec.soc_activity_check_interval_minutes > rec.soc_idle_timeout_minutes:
+                raise ValidationError(
+                    _("Activity Check Interval (Minutes) cannot be greater than Idle Session Timeout (Minutes).")
+                )
 
             if rec.soc_enforce_company_network and not (rec.soc_company_networks or "").strip():
                 raise ValidationError(
@@ -173,6 +284,13 @@ class ResConfigSettings(models.TransientModel):
                 )
             if (rec.soc_company_networks or "").strip():
                 self.env["res.users"]._soc_validate_ip_list(rec.soc_company_networks)
+
+            if rec.soc_login_event_retention_days < 0:
+                raise ValidationError(_("Login Events Retention (Days) cannot be negative (use 0 to disable)."))
+            if rec.soc_work_session_retention_days < 0:
+                raise ValidationError(_("Work Sessions Retention (Days) cannot be negative (use 0 to disable)."))
+            if rec.soc_audit_log_retention_days < 0:
+                raise ValidationError(_("Audit Logs Retention (Days) cannot be negative (use 0 to disable)."))
 
             ip = request.httprequest.remote_addr if (request and request.httprequest) else False
             if not self.env.su and rec.soc_enforce_company_network and ip:
@@ -211,6 +329,15 @@ class ResConfigSettings(models.TransientModel):
         "soc_block_jail",
         "soc_sensitive_models",
         "soc_agent_model",
+        "soc_work_hours_timezone",
+        "soc_work_start_time",
+        "soc_work_end_time",
+        "soc_block_weekend_access",
+        "soc_idle_timeout_minutes",
+        "soc_activity_check_interval_minutes",
+        "soc_login_event_retention_days",
+        "soc_work_session_retention_days",
+        "soc_audit_log_retention_days",
     )
     def _check_soc_company_networks(self):
         self._validate_soc_settings()
@@ -218,6 +345,11 @@ class ResConfigSettings(models.TransientModel):
     def _sync_soc_params_to_icp(self):
         self._validate_soc_settings()
         ICP = self.env["ir.config_parameter"].sudo()
+        old_tz = ICP.get_param("security_soc_dashboard.work_hours_timezone", "UTC")
+        old_work_start = ICP.get_param("security_soc_dashboard.work_start_time", "9.0")
+        old_work_end = ICP.get_param("security_soc_dashboard.work_end_time", "17.5")
+        old_weekend = ICP.get_param("security_soc_dashboard.block_weekend_access", "True")
+
         for rec in self:
             ICP.set_param(
                 "security_soc_dashboard.enforce_company_network",
@@ -265,6 +397,57 @@ class ResConfigSettings(models.TransientModel):
             )
             ICP.set_param("security_soc_dashboard.agent_api_key", (rec.soc_agent_api_key or "").strip())
             ICP.set_param("security_soc_dashboard.agent_model", (rec.soc_agent_model or "").strip())
+            ICP.set_param(
+                "security_soc_dashboard.enforce_work_hours",
+                "True" if rec.soc_enforce_work_hours else "False",
+            )
+
+            ICP.set_param(
+                "security_soc_dashboard.login_event_retention_days",
+                str(int(rec.soc_login_event_retention_days)),
+            )
+            ICP.set_param(
+                "security_soc_dashboard.work_session_retention_days",
+                str(int(rec.soc_work_session_retention_days)),
+            )
+            ICP.set_param(
+                "security_soc_dashboard.audit_log_retention_days",
+                str(int(rec.soc_audit_log_retention_days)),
+            )
+            new_tz = rec.soc_work_hours_timezone or "UTC"
+            new_work_start = str(round(float(rec.soc_work_start_time), 4))
+            new_work_end = str(round(float(rec.soc_work_end_time), 4))
+            new_weekend = "True" if rec.soc_block_weekend_access else "False"
+
+            ICP.set_param("security_soc_dashboard.work_hours_timezone", new_tz)
+            ICP.set_param("security_soc_dashboard.work_start_time", new_work_start)
+            ICP.set_param("security_soc_dashboard.work_end_time", new_work_end)
+            ICP.set_param("security_soc_dashboard.block_weekend_access", new_weekend)
+            ICP.set_param(
+                "security_soc_dashboard.idle_timeout_minutes",
+                str(int(rec.soc_idle_timeout_minutes)),
+            )
+            ICP.set_param(
+                "security_soc_dashboard.activity_check_interval_minutes",
+                str(int(rec.soc_activity_check_interval_minutes)),
+            )
+
+            cron = self.env.ref("security_soc_dashboard.ir_cron_soc_close_idle_sessions", raise_if_not_found=False)
+            if cron:
+                cron.sudo().write({
+                    "interval_number": int(rec.soc_activity_check_interval_minutes),
+                    "interval_type": "minutes",
+                })
+
+            if (
+                str(old_tz) != new_tz
+                or str(old_work_start) != new_work_start
+                or str(old_work_end) != new_work_end
+                or str(old_weekend) != new_weekend
+            ):
+                all_sessions = self.env["soc.work.session"].sudo().search([])
+                all_sessions._compute_session_date()
+                all_sessions._compute_hours()
 
     def set_values(self):
         res = super().set_values()

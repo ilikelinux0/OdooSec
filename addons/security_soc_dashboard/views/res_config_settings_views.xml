@@ -22,6 +22,17 @@
                             <field name="soc_notification_cooldown_minutes"/>
                             <field name="soc_block_jail"/>
                         </group>
+                        <group string="Work Hours &amp; Overtime">
+                            <field name="soc_enforce_work_hours"/>
+                            <field name="soc_work_hours_timezone"/>
+                                <field name="soc_work_start_time" widget="float_time"/>
+                                <field name="soc_work_end_time" widget="float_time"/>
+                                <field name="soc_block_weekend_access"/>
+                            <field name="soc_idle_timeout_minutes"/>
+                            <field name="soc_activity_check_interval_minutes"/>
+                        </group>
+                    </group>
+                    <group>
                         <group string="Threat Correlation Rules">
                             <field name="soc_ban_lookback_days"/>
                             <field name="soc_new_ip_lookback_days"/>
@@ -29,9 +40,16 @@
                             <field name="soc_mass_delete_threshold"/>
                             <field name="soc_mass_delete_window_minutes"/>
                         </group>
-                    </group>
-                    <group string="Monitored Models">
-                        <field name="soc_sensitive_models" placeholder="e.g. res.users, account.move"/>
+                        <group col="1">
+                            <group string="Data Retention (Auto-Cleanup)">
+                                <field name="soc_login_event_retention_days"/>
+                                <field name="soc_work_session_retention_days"/>
+                                <field name="soc_audit_log_retention_days"/>
+                            </group>
+                            <group string="Monitored Models">
+                                <field name="soc_sensitive_models" placeholder="e.g. res.users, account.move"/>
+                            </group>
+                        </group>
                     </group>
                     <group string="SOC Agent (AI assistant)">
                         <div class="alert alert-warning" role="alert" colspan="2">

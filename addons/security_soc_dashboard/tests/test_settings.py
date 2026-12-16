@@ -65,3 +65,18 @@ class TestSocSettings(TransactionCase):
             ("key", "=", "test.non_soc_param"),
         ])
         self.assertEqual(found.value, "hello")
+
+    def test_install_hook_sets_missing_defaults_only(self):
+        from odoo.addons.security_soc_dashboard import DEFAULT_PARAMS, _set_default_params
+
+        ICP = self.env["ir.config_parameter"].sudo()
+        ICP.search([("key", "in", list(DEFAULT_PARAMS))]).unlink()
+        ICP.set_param(PARAM + "block_jail", "custom-jail")
+        _set_default_params(self.env)
+        self.assertEqual(ICP.get_param(PARAM + "block_jail"), "custom-jail", "existing value must be kept")
+        self.assertEqual(ICP.get_param(PARAM + "company_networks"), "127.0.0.1,172.16.0.0/12")
+        self.assertEqual(ICP.get_param(PARAM + "enforce_company_network"), "True")
+        self.assertEqual(ICP.get_param(PARAM + "notification_cooldown_minutes"), "60")
+        # A fresh install must not lock out a user on the default company network.
+        user = new_test_user(self.env, login="fresh_install_user", groups="base.group_user")
+        self.assertTrue(self.env["res.users"]._soc_check_network_access(user.id, "127.0.0.1", env=self.env))

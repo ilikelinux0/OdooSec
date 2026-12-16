@@ -173,6 +173,50 @@ class SocAlert(models.Model):
         return created
 
     @api.model
+    def _cron_purge_expired_logs(self):
+        """Purge old high-volume SOC records based on configured retention days (0 = disabled)."""
+        now = fields.Datetime.now()
+        batch_limit = 1000
+        purged = {}
+
+        login_days = self._param_int("login_event_retention_days", 90)
+        if login_days > 0:
+            cutoff = now - timedelta(days=login_days)
+            old_logins = self.env["soc.login.event"].sudo().search(
+                [("event_time", "<", cutoff)], limit=batch_limit
+            )
+            if old_logins:
+                purged["soc.login.event"] = len(old_logins)
+                old_logins.unlink()
+
+        session_days = self._param_int("work_session_retention_days", 180)
+        WorkSession = self.env.get("soc.work.session")
+        if WorkSession is not None and session_days > 0:
+            cutoff = now - timedelta(days=session_days)
+            domain = [("create_date", "<", cutoff)]
+            if "state" in WorkSession._fields:
+                domain.append(("state", "!=", "open"))
+            old_sessions = WorkSession.sudo().search(domain, limit=batch_limit)
+            if old_sessions:
+                purged["soc.work.session"] = len(old_sessions)
+                old_sessions.unlink()
+
+        audit_days = self._param_int("audit_log_retention_days", 365)
+        AuditLog = self.env.get("auditlog.log")
+        if AuditLog is not None and audit_days > 0:
+            cutoff = now - timedelta(days=audit_days)
+            old_audits = AuditLog.sudo().search(
+                [("create_date", "<", cutoff)], limit=batch_limit
+            )
+            if old_audits:
+                purged["auditlog.log"] = len(old_audits)
+                old_audits.unlink()
+
+        if purged:
+            _logger.info("SOC retention cleanup purged records: %s", purged)
+        return purged
+
+    @api.model
     def _create_once(self, vals):
         if self.search_count([("dedup_key", "=", vals["dedup_key"])], limit=1):
             return False

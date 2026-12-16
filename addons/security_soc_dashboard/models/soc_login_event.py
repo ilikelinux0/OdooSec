@@ -48,6 +48,8 @@ class SocLoginEvent(models.Model):
             ("authenticated", "Authenticated"),
             ("invalid_credentials", "Invalid credentials"),
             ("outside_network", "Outside company network"),
+            ("outside_work_hours", "Tried to login during overtime hours"),
+            ("outside_weekend", "Tried to login during weekend hours"),
         ],
         string="Reason",
         default="authenticated",
@@ -155,7 +157,6 @@ class SocLoginEvent(models.Model):
                 _("API / RPC or Script") if is_auto else _("Web Browser (/web/login)")
             )
 
-            # Detect OS
             if "windows nt" in ua_lower:
                 os_name = "Windows"
             elif "iphone" in ua_lower or "ipad" in ua_lower:
@@ -169,7 +170,6 @@ class SocLoginEvent(models.Model):
             else:
                 os_name = _("Other / Script")
 
-            # Detect Browser / Client
             if is_auto:
                 browser_name = ua.split()[0][:40]
             elif "edg/" in ua_lower:
@@ -185,7 +185,7 @@ class SocLoginEvent(models.Model):
             else:
                 browser_name = _("Unknown Browser")
 
-            event.client_summary = f"{os_name} · {browser_name}"
+            event.client_summary = f"{os_name} - {browser_name}"
 
     @api.depends("ip", "login", "user_id", "event_time")
     def _compute_correlation_context(self):
@@ -220,7 +220,6 @@ class SocLoginEvent(models.Model):
             else:
                 event.recent_user_attempts_24h = 0
 
-            # Related events in the 24h window matching same IP or same login (excluding current record)
             or_clauses = []
             if event.ip:
                 or_clauses.append(("ip", "=", event.ip))
@@ -241,7 +240,6 @@ class SocLoginEvent(models.Model):
             else:
                 event.related_event_ids = LoginEvent
 
-            # Related SOC alerts matching IP or User
             alert_clauses = []
             if event.ip:
                 alert_clauses.append(("ip", "=", event.ip))

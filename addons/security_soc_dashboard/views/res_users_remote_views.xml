@@ -44,6 +44,11 @@
                 <filter string="Temporary Access Off"
                         name="remote_access_off"
                         domain="[('soc_remote_access_status', '!=', 'active')]"/>
+                <group expand="0" string="Group By">
+                    <filter string="Employee" name="group_by_employee" context="{'group_by': 'name'}"/>
+                    <filter string="Allowed Remote IP" name="group_by_allowed_ip" context="{'group_by': 'soc_allowed_remote_ip'}"/>
+                    <filter string="Expiry Date" name="group_by_date" context="{'group_by': 'soc_remote_access_until'}"/>
+                </group>
             </search>
         </field>
     </record>

@@ -6,7 +6,7 @@
         <field name="model">soc.login.event</field>
         <field name="priority">16</field>
         <field name="arch" type="xml">
-            <tree string="Logins" create="false" edit="false" delete="false"
+            <tree string="Logins" create="false" edit="false"
                   action="action_open_remote_access" type="object">
                 <field name="event_time"/>
                 <field name="user_id"/>
@@ -29,8 +29,7 @@
         <field name="mode">primary</field>
         <field name="priority">99</field>
         <field name="arch" type="xml">
-            <tree string="Logins" create="false" edit="false" delete="false"
-                  js_class="soc_login_event_investigate_list">
+            <tree string="Logins" create="false" edit="false">
                 <field name="event_time"/>
                 <field name="user_id"/>
                 <field name="login"/>
@@ -51,7 +50,7 @@
         <field name="model">soc.login.event</field>
         <field name="priority">16</field>
         <field name="arch" type="xml">
-            <form string="Login Event" create="false" edit="false" delete="false">
+            <form string="Login Event" create="false" edit="false">
                 <header>
                     <field name="user_is_portal" invisible="1"/>
                     <button name="action_open_remote_access"
@@ -187,11 +186,15 @@
                         domain="[('reason', '=', 'outside_network')]"/>
                 <filter string="Invalid Credentials" name="invalid_credentials"
                         domain="[('reason', '=', 'invalid_credentials')]"/>
+                <filter string="Tried to Login During Overtime Hours" name="outside_work_hours"
+                        domain="[('reason', '=', 'outside_work_hours')]"/>
+                <filter string="Tried to Login During the Weekend" name="outside_weekend"
+                        domain="[('reason', '=', 'outside_weekend')]"/>
                 <filter string="Allowed" name="allowed" domain="[('status', '=', 'allowed')]"/>
                 <separator/>
                 <filter name="filter_event_time" string="Event Date" date="event_time"/>
                 <group expand="0" string="Group By">
-                    <filter name="group_user" string="User" context="{'group_by': 'user_id'}"/>
+                    <filter name="group_user" string="Employee" context="{'group_by': 'user_id'}"/>
                     <filter name="group_ip" string="IP address" context="{'group_by': 'ip'}"/>
                     <filter name="group_country" string="Country" context="{'group_by': 'country'}"/>
                     <filter name="group_status" string="Status" context="{'group_by': 'status'}"/>
@@ -201,15 +204,7 @@
             </search>
         </field>
     </record>
-
-    <record id="action_soc_login_event_mark_activities_done" model="ir.actions.server">
-        <field name="name">Mark Activities Done</field>
-        <field name="model_id" ref="model_soc_login_event"/>
-        <field name="binding_model_id" ref="model_soc_login_event"/>
-        <field name="binding_view_types">list</field>
-        <field name="state">code</field>
-        <field name="code">action = records.action_mark_activities_done()</field>
-    </record>
+            
 
     <record id="action_soc_login_event" model="ir.actions.act_window">
         <field name="name">Logins</field>

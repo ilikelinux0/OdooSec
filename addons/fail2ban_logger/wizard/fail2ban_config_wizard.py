@@ -7,7 +7,8 @@ from odoo.exceptions import AccessError, ValidationError
 MANAGER_GROUP = "fail2ban_logger.group_fail2ban_manager"
 MAX_IGNORE_ENTRIES = 50
 CONFIG_PREFIX = "fail2ban_logger.config."
-ALWAYS_IGNORED = {"127.0.0.1/8", "::1/128"}
+# Normalised (ip_network(..., strict=False)) forms of the helper's fixed "127.0.0.1/8 ::1".
+ALWAYS_IGNORED = {"127.0.0.0/8", "::1/128"}
 
 
 class Fail2banConfigWizard(models.TransientModel):

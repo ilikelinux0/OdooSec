@@ -145,6 +145,6 @@ class TestFail2banImport(TransactionCase):
         flt.filter(rec_tuple)
         self.assertEqual(rec_tuple.args, ("a\\x0ab",))
 
-        rec_dict = logging.LogRecord("test", logging.INFO, "", 0, "login:%(u)s", {"u": "x\ry"}, None)
+        rec_dict = logging.LogRecord("test", logging.INFO, "", 0, "login:%(u)s", ({"u": "x\ry"},), None)
         flt.filter(rec_dict)
         self.assertEqual(rec_dict.args, {"u": "x\\x0dy"})
