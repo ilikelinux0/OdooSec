@@ -1,3 +1,5 @@
+import ipaddress
+import uuid
 from collections import Counter
 from datetime import timedelta
 
@@ -128,6 +130,23 @@ class SocDashboard(models.Model):
             "views": [(False, "form")],
             "target": "current",
         }
+
+    @api.model
+    def _ask_agent_action(self, question):
+        """Open the dashboard with `question` typed into the agent panel (not sent).
+        Callers build the question from record ids and validated IPs only, never from
+        attacker-controlled text: the panel sends it as the analyst's own words."""
+        self.env["soc.agent.conversation"]._check_soc_user()
+        action = self.action_open_dashboard()
+        action["context"] = {"soc_agent_prefill": question, "soc_agent_prefill_key": uuid.uuid4().hex}
+        return action
+
+    @api.model
+    def _safe_ip(self, value):
+        try:
+            return str(ipaddress.ip_address((value or "").strip()))
+        except ValueError:
+            return ""
 
     def action_refresh(self):
         return True  # the button saves and re-reads the record, recomputing everything

@@ -22,6 +22,18 @@
         </field>
     </record>
 
+    <record id="fail2ban_ban_view_form_soc_agent" model="ir.ui.view">
+        <field name="name">fail2ban.ban.view.form.soc.agent</field>
+        <field name="model">fail2ban.ban</field>
+        <field name="inherit_id" ref="fail2ban_logger.fail2ban_ban_view_form"/>
+        <field name="arch" type="xml">
+            <header position="inside">
+                <button name="action_ask_agent" type="object" string="Ask the agent" icon="fa-user-secret"
+                        groups="security_soc_dashboard.group_soc_analyst"/>
+            </header>
+        </field>
+    </record>
+
     <record id="fail2ban_ban_view_search_soc" model="ir.ui.view">
         <field name="name">fail2ban.ban.view.search.soc</field>
         <field name="model">fail2ban.ban</field>

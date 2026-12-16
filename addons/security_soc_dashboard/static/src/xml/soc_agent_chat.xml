@@ -4,7 +4,7 @@
     <!-- Dashboard form: the normal form view with the agent panel docked on the right. -->
     <t t-name="security_soc_dashboard.SocDashboardFormView" t-inherit="web.FormView" t-inherit-mode="primary">
         <xpath expr="//div[hasclass('o_form_view_container')]" position="after">
-            <SocAgentChat/>
+            <SocAgentChat prefill="props.context.soc_agent_prefill" prefillKey="props.context.soc_agent_prefill_key"/>
         </xpath>
     </t>
 

@@ -59,6 +59,8 @@
                             string="Manage Remote Access"
                             class="btn-primary"
                             invisible="not user_id or user_is_portal"/>
+                    <button name="action_ask_agent" type="object" string="Ask the agent" icon="fa-user-secret"
+                            groups="security_soc_dashboard.group_soc_analyst"/>
                     <field name="status" widget="statusbar"/>
                 </header>
                 <sheet>

@@ -136,6 +136,11 @@ class SocAlert(models.Model):
             },
         }
 
+    def action_ask_agent(self):
+        self.ensure_one()
+        return self.env["soc.dashboard"]._ask_agent_action(_(
+            "Investigate alert #%s: is it a real threat, and what should we do about it?", self.id))
+
     def action_view_user_activity(self):
         self.ensure_one()
         return {

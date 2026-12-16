@@ -23,7 +23,18 @@ Design spec: `docs/superpowers/specs/2026-12-11-soc-agent-chat-design.md`
 
 ### Read tools (run as the chatting user, no sudo)
 `get_dashboard_summary`, `search_alerts`, `get_alert`, `investigate_ip`, `investigate_user`,
-`search_login_events`, `search_audit_logs`, `list_active_bans`. Attacker-controlled strings are truncated to 300 chars.
+`search_login_events`, `search_audit_logs`, `list_active_bans`, `build_timeline`, `check_login_baseline`.
+Attacker-controlled strings are truncated to 300 chars.
+- `build_timeline(login, days)`: the account's logins, bans on its IPs or naming its login (exact match), its
+  sensitive changes and alerts, merged oldest first (max 100 entries).
+- `check_login_baseline(login | login_event_id, days)`: compares one login with the account's earlier allowed
+  logins (default 30 days) and lists deviations: new IP, new country, unusual hour (UTC), new device, script client.
+
+### "Ask the agent" buttons
+- On the alert, login event and Fail2ban ban forms (SOC Analysts and Managers). The button opens the dashboard
+  with a question typed into a new conversation; the analyst reviews it and presses send (no quota used on a stray click).
+- The question is built from record ids and a validated IP only, never from attacker-controlled text, because it
+  is sent as the analyst's own words.
 
 ### Actions: propose, then a human approves
 - `propose_block_ip`, `propose_alert_state` (acknowledge/close), `propose_revoke_remote_access`, `propose_sync_and_correlate`.
@@ -39,7 +50,7 @@ Design spec: `docs/superpowers/specs/2026-12-11-soc-agent-chat-design.md`
 - Settings (**Security > Settings**, managers only): enable flag, Gemini API key (password field), model name, plus a lab-use warning.
 
 ### Quality
-- 41 automated tests (approvals, permissions, expiry, failures, injection-in-rationale, loop limits, LLM errors, thought-signature replay, analyst dashboard access), plus Node tests for the Markdown renderer.
+- 50 automated tests (approvals, permissions, expiry, failures, injection-in-rationale, loop limits, LLM errors, thought-signature replay, analyst dashboard access, timeline, baseline, Ask-the-agent prefill), plus Node tests for the Markdown renderer.
 - Lab seed script `scripts/seed_lab_data.py`: fake attacks, logins, a deletion burst, and a planted prompt-injection user agent. It produces 7 alerts.
 - Fixed along the way: the dashboard crashed for analyst-only users (`ir.model` access).
 
@@ -60,9 +71,9 @@ Effort: **S** ≈ under a day · **M** ≈ 1–3 days · **L** ≈ a week. "Appr
 
 | # | Feature | What it does | How, in this codebase | Effort |
 |---|---|---|---|---|
-| A1 | **"Ask the agent" buttons** | One click from an alert, login event or ban opens the panel with a prefilled question ("Investigate alert #33"). | Button on `soc.alert` / `soc.login.event` forms and lists (there's already `login_event_investigate_list.js`); the panel listens on the bus/env for a prefill event. | S |
-| A2 | **User timeline tool** | `build_timeline(login)`: logins, bans on those IPs, sensitive changes and alerts merged chronologically. The best single tool for "what did this account do?". | New `_tool_build_timeline` in `soc_agent_tools.py`, reusing the existing serializers. | S |
-| A3 | **"Is this unusual?" baseline tool** | Usual login hours, countries, IPs and devices for a user vs. the event in question. | Aggregate `soc.login.event` over 30 days; return the baseline plus deviations. | S |
+| A1 | ✅ **"Ask the agent" buttons** | One click from an alert, login event or ban opens the panel with a prefilled question ("Investigate alert #33"). | Button on `soc.alert` / `soc.login.event` forms and lists (there's already `login_event_investigate_list.js`); the panel listens on the bus/env for a prefill event. | S |
+| A2 | ✅ **User timeline tool** | `build_timeline(login)`: logins, bans on those IPs, sensitive changes and alerts merged chronologically. The best single tool for "what did this account do?". | New `_tool_build_timeline` in `soc_agent_tools.py`, reusing the existing serializers. | S |
+| A3 | ✅ **"Is this unusual?" baseline tool** | Usual login hours, countries, IPs and devices for a user vs. the event in question. | Aggregate `soc.login.event` over 30 days; return the baseline plus deviations. | S |
 | A4 | **Two-person rule** | Setting: the approver must differ from the requester. | Check in `soc.agent.proposal._check_decidable`; a setting in `res_config_settings.py`. | S |
 | A5 | **Reject with a reason, fed back to the agent** | The manager types why; the next turn the agent sees "rejected: false positive, IP is our VPN". | `reject_reason` field; inject decided proposals into `_turn_contents`. | S |
 | A6 | **More containment actions (approval)** | Force a password reset; archive a user; bulk-block several IPs in one proposal. | New action types in `ACTION_TYPES` with `_validate_params` / `_execute` / summary (`res.users.action_reset_password`, `active=False`). | S each |
@@ -100,7 +111,7 @@ Effort: **S** ≈ under a day · **M** ≈ 1–3 days · **L** ≈ a week. "Appr
 
 ## 3. Suggested order
 
-1. **A1 + A2 + A3**: better investigations with almost no risk.
+1. ~~**A1 + A2 + A3**: better investigations with almost no risk.~~ Done.
 2. **A4 + A5 + C7**: safer approvals and a more reliable demo.
 3. **B1 auto-triage**: the headline "agentic" feature.
 4. **C1 local model + C2 eval suite**: the path from lab to production.

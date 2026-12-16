@@ -39,6 +39,8 @@
                             confirm="Ban this address in Fail2ban now?"/>
                     <button name="action_view_user_activity" type="object" string="Show user's activity"
                             invisible="not user_id"/>
+                    <button name="action_ask_agent" type="object" string="Ask the agent" icon="fa-user-secret"
+                            groups="security_soc_dashboard.group_soc_analyst"/>
                     <field name="state" widget="statusbar" statusbar_visible="new,acknowledged,closed"/>
                 </header>
                 <sheet>

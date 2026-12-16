@@ -1,10 +1,13 @@
 /** @odoo-module **/
 
-import { Component, markup, onWillStart, useEffect, useRef, useState } from "@odoo/owl";
+import { Component, markup, onMounted, onWillStart, useEffect, useRef, useState } from "@odoo/owl";
 import { useService } from "@web/core/utils/hooks";
 import { renderMarkdown } from "./soc_agent_markdown";
 
 const OPEN_KEY = "soc_agent_chat_open";
+// Prefill keys already used in this browser tab, so going back to the dashboard through the
+// breadcrumbs doesn't type the same question again.
+const usedPrefills = new Set();
 const SUGGESTIONS = [
     "Summarize today's security activity",
     "Triage the open alerts",
@@ -18,7 +21,11 @@ const SUGGESTIONS = [
  */
 export class SocAgentChat extends Component {
     static template = "security_soc_dashboard.SocAgentChat";
-    static props = {};
+    static props = {
+        // From an "Ask the agent" button: typed into the input of a new conversation, not sent.
+        prefill: { type: String, optional: true },
+        prefillKey: { type: String, optional: true },
+    };
 
     setup() {
         this.orm = useService("orm");
@@ -38,6 +45,11 @@ export class SocAgentChat extends Component {
             isManager: false,
         });
         onWillStart(() => this.load());
+        onMounted(() => {
+            if (this.prefilled) {
+                this.inputRef.el?.focus();
+            }
+        });
         useEffect(
             () => {
                 const list = this.listRef.el;
@@ -64,12 +76,30 @@ export class SocAgentChat extends Component {
         try {
             payload = await this.orm.call("soc.agent.conversation", "get_panel_state", []);
             this.applyPayload(payload);
+            this.applyPrefill(payload);
         } finally {
             this.state.loading = false;
         }
         if (payload && !payload.done && payload.conversation_id) {
             // The page was reloaded in the middle of an answer: carry on.
             this.runSteps();
+        }
+    }
+
+    applyPrefill(payload) {
+        const { prefill, prefillKey } = this.props;
+        if (!prefill || !prefillKey || usedPrefills.has(prefillKey)) {
+            return;
+        }
+        usedPrefills.add(prefillKey);
+        this.prefilled = true;
+        this.state.open = true;
+        window.localStorage.setItem(OPEN_KEY, "1");
+        this.state.input = prefill;
+        if (payload.done) {
+            // Start a fresh conversation; an unfinished answer is left to finish first.
+            this.state.conversationId = false;
+            this.state.messages = [];
         }
     }
 

@@ -358,6 +358,12 @@ class SocLoginEvent(models.Model):
             "tag": "reload",
         }
 
+    def action_ask_agent(self):
+        self.ensure_one()
+        return self.env["soc.dashboard"]._ask_agent_action(_(
+            "Investigate login event #%s: is it unusual for this account, and is anything suspicious "
+            "around it?", self.id))
+
     def action_open_remote_access(self):
         self.ensure_one()
         if not self.user_id:

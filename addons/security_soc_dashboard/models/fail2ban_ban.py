@@ -1,6 +1,6 @@
 import re
 
-from odoo import api, fields, models
+from odoo import _, api, fields, models
 
 # Odoo's failed-login line ends with "login:<login> from <ip>". Greedy match +
 # end anchor: a login containing " from x" can't shift what we extract.
@@ -35,3 +35,12 @@ class Fail2banBan(models.Model):
             for login in (ban.targeted_logins or "").splitlines()
             if login.strip()
         }
+
+    def action_ask_agent(self):
+        self.ensure_one()
+        dashboard = self.env["soc.dashboard"]
+        ip = dashboard._safe_ip(self.ip)
+        question = (_("Investigate the banned IP %(ip)s (ban #%(id)s): what did it try, and did it get in "
+                      "anywhere?", ip=ip, id=self.id) if ip else
+                    _("Investigate Fail2ban ban #%s: what did it try, and did it get in anywhere?", self.id))
+        return dashboard._ask_agent_action(question)

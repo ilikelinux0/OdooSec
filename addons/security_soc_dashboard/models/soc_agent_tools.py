@@ -16,6 +16,8 @@ _logger = logging.getLogger(__name__)
 
 MAX_STR = 300
 MAX_ROWS = 50
+TIMELINE_ROWS = 100
+BASELINE_ROWS = 1000
 
 
 def _t(value, limit=MAX_STR):
@@ -96,6 +98,18 @@ class SocAgentTools(models.AbstractModel):
             {"name": "list_active_bans",
              "description": "IP addresses Fail2ban is currently banning.",
              "parameters": _schema({"limit": INT})},
+            {"name": "build_timeline",
+             "description": "Chronological timeline of one account: its logins, Fail2ban bans on the IPs it used "
+                            "or that tried its login, its sensitive changes and its alerts, merged oldest first. "
+                            "The best tool for 'what did this account do?'.",
+             "parameters": _schema({"login": STR, "days": {"type": "integer", "description": "1 to 30, default 7"}},
+                                   ["login"])},
+            {"name": "check_login_baseline",
+             "description": "Is a login unusual? Compares one login event (by id, or the account's latest) with "
+                            "the account's allowed logins over the previous N days: usual hours (UTC), countries, "
+                            "IPs and devices, and lists what deviates.",
+             "parameters": _schema({"login": STR, "login_event_id": INT,
+                                    "days": {"type": "integer", "description": "7 to 90, default 30"}})},
             {"name": "propose_block_ip",
              "description": "Propose banning an IP in the SOC Fail2ban jail. Does NOT execute: a SOC Manager must approve.",
              "parameters": _schema({"ip": STR, "rationale": RATIONALE}, ["ip", "rationale"])},
@@ -297,6 +311,109 @@ class SocAgentTools(models.AbstractModel):
         bans = self.env["fail2ban.ban"].search([("is_active", "=", True)], order="banned_at desc",
                                                limit=_int(args.get("limit"), 50, 1, MAX_ROWS))
         return {"active_bans": [self._ban_dict(b) for b in bans]}
+
+    def _tool_build_timeline(self, args):
+        login = str(args.get("login") or "").strip()
+        if not login:
+            return {"error": _("login is required.")}
+        days = _int(args.get("days"), 7, 1, 30)
+        start = fields.Datetime.now() - timedelta(days=days)
+        Ban, Alert = self.env["fail2ban.ban"], self.env["soc.alert"]
+        events = self.env["soc.login.event"].search(
+            [("login", "=", login), ("event_time", ">=", start)], order="event_time desc", limit=TIMELINE_ROWS)
+        ips = sorted(set(events.mapped("ip")) - {False})
+        bans = Ban.search([("banned_at", ">=", start), ("ip", "in", ips)], limit=TIMELINE_ROWS) if ips else Ban
+        # Bans whose log lines tried this login (exact match: "admin" must not match "administrator").
+        bans |= Ban.search([("banned_at", ">=", start), ("targeted_logins", "ilike", login)],
+                           limit=TIMELINE_ROWS).filtered(lambda b: login in (b.targeted_logins or "").splitlines())
+        user = self.env["res.users"].sudo().with_context(active_test=False).search([("login", "=", login)], limit=1)
+        logs = self.env["auditlog.log"]
+        alert_domain = [("ip", "in", ips)] if ips else []
+        if user:
+            logs = logs.search([("user_id", "=", user.id), ("create_date", ">=", start)] + self._sensitive_domain(),
+                               order="create_date desc", limit=TIMELINE_ROWS)
+            alert_domain = ["|", ("user_id", "=", user.id)] + alert_domain if alert_domain else [("user_id", "=", user.id)]
+        alerts = Alert.search([("event_time", ">=", start)] + alert_domain, limit=TIMELINE_ROWS) if alert_domain else Alert
+
+        entries = (
+            [(e.event_time, dict(type="login", **self._login_dict(e))) for e in events]
+            + [(b.banned_at, dict(type="ban", **self._ban_dict(b))) for b in bans]
+            + [(log.create_date, dict(type="change", **self._log_dict(log))) for log in logs]
+            + [(a.event_time, dict(type="alert", **self._alert_dict(a))) for a in alerts]
+        )
+        entries.sort(key=lambda item: item[0] or fields.Datetime.now())
+        truncated = len(entries) > TIMELINE_ROWS
+        return {
+            "login": login,
+            "known_user": bool(user),
+            "period_days": days,
+            "counts": dict(Counter(entry["type"] for _when, entry in entries)),
+            "truncated": truncated,
+            "timeline": [entry for _when, entry in entries[-TIMELINE_ROWS:]],
+        }
+
+    def _tool_check_login_baseline(self, args):
+        Login = self.env["soc.login.event"]
+        if args.get("login_event_id"):
+            try:
+                target = Login.browse(int(args["login_event_id"])).exists()
+            except (TypeError, ValueError):
+                return {"error": _("login_event_id must be a number.")}
+            if not target:
+                return {"error": _("Login event %s does not exist.", args["login_event_id"])}
+        else:
+            login = str(args.get("login") or "").strip()
+            if not login:
+                return {"error": _("Give login or login_event_id.")}
+            target = Login.search([("login", "=", login)], order="event_time desc", limit=1)
+            if not target:
+                return {"error": _("No login events for %s.", _t(login, 100))}
+        days = _int(args.get("days"), 30, 7, 90)
+        baseline = Login.search([
+            ("login", "=", target.login), ("status", "=", "allowed"), ("id", "!=", target.id),
+            ("event_time", "<", target.event_time), ("event_time", ">=", target.event_time - timedelta(days=days)),
+        ], order="event_time desc", limit=BASELINE_ROWS)
+        result = {"event": self._login_dict(target), "period_days": days, "baseline_logins": len(baseline)}
+        if not baseline:
+            result.update(unusual=None, deviations=[], note=_(
+                "No allowed logins for this account in the period before this event: no baseline to compare with."))
+            return result
+
+        hours = Counter(e.event_time.hour for e in baseline)
+        countries = Counter(e.country or "Unknown" for e in baseline)
+        ips = Counter(e.ip or "" for e in baseline)
+        devices = Counter(_t(e.client_summary, 100) for e in baseline)
+        hour = target.event_time.hour
+        # Share of baseline logins within an hour either side of this one (wrapping past midnight).
+        near = sum(hours[(hour + d) % 24] for d in (-1, 0, 1)) / len(baseline)
+        deviations = []
+        if (target.ip or "") not in ips:
+            deviations.append(_("new IP address %s", target.ip or "?"))
+        if (target.country or "Unknown") not in countries:
+            deviations.append(_("new country %s", _t(target.country, 60)))
+        if near < 0.1:
+            deviations.append(_("unusual hour: %(hour)02d:00 UTC (%(pct)d%% of usual logins are within an hour of it)",
+                                hour=hour, pct=round(near * 100)))
+        device = _t(target.client_summary, 100)
+        if device not in devices:
+            deviations.append(_("new device/client %s", device))
+        if target.client_is_automated:
+            deviations.append(_("automated or script client"))
+
+        def top(counter, key, n=10):
+            return [{key: value, "logins": count} for value, count in counter.most_common(n)]
+
+        result.update(
+            unusual=bool(deviations),
+            deviations=deviations,
+            usual_hours_utc=[{"hour": h, "logins": c} for h, c in sorted(hours.items())],
+            countries=top(countries, "country"),
+            ips=top(ips, "ip"),
+            devices=top(devices, "device"),
+            first_seen=_dt(baseline[-1].event_time),
+            last_seen=_dt(baseline[0].event_time),
+        )
+        return result
 
     # ------------------------------------------------------------------
     # Propose tools (create pending proposals only)
