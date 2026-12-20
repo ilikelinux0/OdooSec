@@ -217,6 +217,9 @@ class AuditlogRule(models.Model):
             new_method = self._make_unlink()
         if new_method:
             new_method.origin = getattr(model_class, method_name)
+            # Remember whether the class defined the method itself, so that
+            # unsubscribing can restore the exact previous state.
+            new_method.auditlog_own_attr = method_name in model_class.__dict__
             setattr(model_class, method_name, new_method)
             setattr(type(model), check_attr, True)
             result = True
@@ -261,9 +264,15 @@ class AuditlogRule(models.Model):
                 if getattr(rule, "log_%s" % method) and hasattr(
                     getattr(model_model, method), "origin"
                 ):
-                    setattr(
-                        type(model_model), method, getattr(model_model, method).origin
-                    )
+                    patched = getattr(model_model, method)
+                    if getattr(patched, "auditlog_own_attr", True):
+                        setattr(type(model_model), method, patched.origin)
+                    else:
+                        # The method was inherited: drop the attribute instead
+                        # of pinning the inherited function on the class. A
+                        # pinned copy would shadow overrides from modules that
+                        # load later in the same process.
+                        delattr(type(model_model), method)
                     delattr(type(model_model), "auditlog_ruled_%s" % method)
                     updated = True
         if updated:
